@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone 17 case builder</title>
+<meta name="description" content="Build your own iPhone 17 case in 3D: pick the corners, camera surround, back texture, buttons and Camera Control opening, put a name on the side, choose colours and export an STL.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#141519;--panel:#1d1f25;--ink:#eef0f4;--mute:#9aa1ad;--line:#2c2f37;--acc:#ff8fa3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{max-width:1320px;margin:0 auto;padding:20px 16px 12px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{font:300 clamp(30px,5vw,48px)/1.05 "Inter Tight",Inter,sans-serif;margin:0}
+header p{margin:0;color:var(--mute);font-size:15px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+#stage{position:sticky;top:12px;height:min(82vh,760px);min-height:380px;border-radius:14px;background:radial-gradient(circle at 50% 40%,#2c2f38,#15161a 72%)}
+@media(max-width:900px){#stage{position:relative;top:0;height:62vh}}
+#c{display:block;width:100%;height:100%;touch-action:none;cursor:grab;border-radius:14px}
+#c:active{cursor:grabbing}
+#status{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(20,21,25,.85);border:1px solid var(--line);border-radius:999px;padding:6px 16px;color:var(--ink);font-size:14px;pointer-events:none;white-space:nowrap}
+#status:empty{display:none}
+#hint{position:absolute;left:16px;bottom:12px;right:16px;color:var(--mute);font-size:13px;pointer-events:none}
+#views{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px}
+#views button{min-height:36px;font-size:13px;padding:0 12px;background:rgba(20,21,25,.72)}
+aside{display:flex;flex-direction:column;gap:18px}
+h2{font:500 13px Inter,sans-serif;color:var(--mute);margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+button:hover{border-color:#4a4f5b}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opt button{font-size:13px}
+.sw{width:40px;height:40px;padding:0;border-radius:50%;border:2px solid var(--line);position:relative}
+.sw[aria-pressed=true]{border-color:var(--ink);background:var(--panel)}
+.sw span{position:absolute;inset:5px;border-radius:50%}
+.sw.same span{background:var(--c1,#121214);outline:2px dashed #6b717d;outline-offset:-2px}
+input[type=color]{width:40px;height:40px;padding:0;border:2px dashed var(--line);border-radius:50%;background:none;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:4px}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 12px;margin-bottom:8px}
+.cur{font-size:13px;color:var(--mute);margin-top:6px}
+.note{font-size:13px;color:var(--mute);margin:0}
+.group{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px}
+.group>h3{font:500 15px Inter,sans-serif;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.actions button{flex:1}
+#stats{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <h1>iPhone 17 case builder</h1>
+  <p>Fitted to Apple's iPhone 17 dimensional drawing · built live in your browser</p>
+</header>
+<div class="wrap">
+  <div id="stage">
+    <canvas id="c" aria-label="3D model of your case. Drag to rotate, scroll to zoom toward the pointer."></canvas>
+    <div id="status">Loading the 3D engine…</div>
+    <div id="views"></div>
+    <div id="hint">Drag to rotate · scroll to zoom toward the pointer · right-drag to pan</div>
+  </div>
+  <aside>
+    <section><h2>Start from a design</h2><div id="presets" class="row"></div><p class="note" id="presetNote" style="margin-top:8px"></p></section>
+    <div class="group"><h3>Shape</h3><div id="opts"></div></div>
+    <div class="group">
+      <h3>Name on the side</h3>
+      <div>
+        <input type="text" id="name" maxlength="16" placeholder="Type a name" autocomplete="off" spellcheck="false" aria-label="Name on the side">
+        <div class="row opt" id="nameStyle"></div>
+      </div>
+      <div><h2>Font</h2><div class="row opt" id="nameFont"></div></div>
+      <div id="textColWrap"><h2>Name color</h2><div id="textCol" class="row"></div><div class="cur" id="textName"></div></div>
+      <p class="note">Runs along the volume side, reading from top to bottom.</p>
+    </div>
+    <div class="group">
+      <h3>Colors</h3>
+      <section><h2>Case</h2><div id="caseCol" class="row"></div><div class="cur" id="caseName"></div></section>
+      <section><h2>Camera frame and buttons</h2><div id="accCol" class="row"></div><div class="cur" id="accName"></div></section>
+      <section id="keyColWrap"><h2>Action and side keys</h2><div id="keyCol" class="row"></div><div class="cur" id="keyName"></div></section>
+      <section><h2>iPhone 17 inside</h2><div id="phoneCol" class="row"></div><div class="cur" id="phoneName"></div></section>
+    </div>
+    <div class="group">
+      <h3>Show and export</h3>
+      <div class="row"><button id="caseVis" aria-pressed="true">Case</button><button id="spin" aria-pressed="false">Auto-rotate</button></div>
+      <div class="actions"><button id="stl">Export STL</button><button id="link">Copy link to this design</button></div>
+      <div id="stats"></div>
+    </div>
+    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export.</p>
+  </aside>
+</div>
+
+<script type="text/plain" id="gen-src">
+%%GENERATOR%%
+</script>
+<script type="application/json" id="fonts">%%FONTS%%</script>
+<script type="application/json" id="outline">%%OUTLINE%%</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+  const PRESETS = {
+    A: {label: "Design A", note: "Square corners, pill window over lenses and flash, diagonal twill back.",
+      o: {shell: "box", camera: "pill", back: "twill", buttons: "slim", cc: "slot"}},
+    B: {label: "Design B", note: "Square corners, square camera island, woven back.",
+      o: {shell: "box", camera: "island", back: "weave", buttons: "bold", cc: "slot"}},
+    C: {label: "Design C", note: "Curved corners and sides, square camera island, woven back.",
+      o: {shell: "pillow", camera: "island", back: "weave", buttons: "bold", cc: "slot"}},
+    D: {label: "Design D", note: "Square corners, lip around the lenses only, separate flash hole, woven back.",
+      o: {shell: "box", camera: "lenses", back: "weave", buttons: "bold", cc: "slot"}},
+    E: {label: "Design E", note: "Smooth, rounded corners, flat chamfered sides, coloured keys, dog-bone volume rocker.",
+      o: {shell: "chamfer", camera: "island", back: "smooth", buttons: "keys", cc: "rect"}}
+  };
+  const GROUPS = [
+    ["shell", "Corners and sides", [["box", "Square"], ["pillow", "Curved"], ["chamfer", "Rounded, flat sides"]]],
+    ["camera", "Camera surround", [["island", "Square island"], ["pill", "Pill window"], ["lenses", "Lenses only + flash hole"]]],
+    ["back", "Back", [["weave", "Weave"], ["twill", "Twill"], ["smooth", "Smooth"]]],
+    ["buttons", "Buttons", [["bold", "Bold covers"], ["slim", "Slim covers"], ["keys", "Colour keys + rocker"]]],
+    ["cc", "Camera Control opening", [["slot", "Rounded slot"], ["rect", "Rectangle"]]]
+  ];
+  const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
+  const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
+  const CASE_COLORS = [
+    ["Black", "#121214"], ["Charcoal", "#3a3c42"], ["Navy", "#1f2a44"], ["Mist blue", "#7f98ad"],
+    ["Sage", "#8a9a7e"], ["Lavender", "#a596bd"], ["Pink", "#e3a1b3"], ["Blush", "#e8d3d6"], ["Sand", "#d6c4a3"],
+    ["White", "#ecebe6"], ["Orange", "#e8743b"], ["Red", "#b3262c"], ["Forest", "#2f4a3a"]
+  ];
+  const ACC_COLORS = [
+    ["Same as case", null], ["Silver", "#c9ccd2"], ["Graphite", "#4a4c52"], ["Gold", "#c8a66a"],
+    ["Black", "#121214"], ["White", "#ecebe6"], ["Orange", "#e8743b"]
+  ];
+  const KEY_COLORS = [["Orange", "#ff5a1f"], ["Same as case", null], ["Silver", "#c9ccd2"], ["Gold", "#c8a66a"],
+    ["Black", "#121214"], ["White", "#ecebe6"], ["Blue", "#2f6fdf"]];
+  const TEXT_COLORS = [["Same as case", null], ["White", "#f2f2ee"], ["Black", "#121214"], ["Orange", "#ff5a1f"],
+    ["Gold", "#c8a66a"], ["Silver", "#c9ccd2"]];
+  const PHONES = [
+    ["No phone", null],
+    ["Black", {band: "#45474b", glass: "#3a3b3f", plate: "#2f3034"}],
+    ["White", {band: "#dcdcd7", glass: "#f1f0ec", plate: "#e6e5e0"}],
+    ["Mist Blue", {band: "#9fb7cc", glass: "#bccfe0", plate: "#a9bfd3"}],
+    ["Sage", {band: "#a9b893", glass: "#c3cfb1", plate: "#b0be9a"}],
+    ["Lavender", {band: "#bfb0d6", glass: "#d9cfe8", plate: "#c8b9df"}]
+  ];
+  const VIEWS = {
+    "3/4 back": [-0.6, 0.35, 1], "Back": [0, 0, 1], "Screen": [0, 0, -1],
+    "Power side": [-1, 0.08, 0.02], "Volume side": [1, 0.08, 0.02], "Bottom": [0.02, -1, 0.35]
+  };
+  const PW = 71.45, PL = 149.61, PT = 7.95;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+  const FONTS = JSON.parse($("fonts").textContent);
+  const status = $("status");
+  const canvas = $("c");
+
+  // ---------- state ----------
+  const state = Object.assign({}, PRESETS.B.o, {name: "", nameStyle: "hollow", font: "sans", preset: "B"});
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const s = (h.get("s") || "").split(",");
+    if (s.length === 5) GROUPS.forEach(([k, , opts], i) => { if (opts.some(([v]) => v === s[i])) state[k] = s[i]; });
+    if (h.has("n")) state.name = h.get("n").slice(0, 16);
+    if (NAME_STYLES.some(([v]) => v === h.get("t"))) state.nameStyle = h.get("t");
+    if (FONTS_UI.some(([v]) => v === h.get("f"))) state.font = h.get("f");
+    state.preset = matchPreset();
+  }
+  function writeHash() {
+    const h = new URLSearchParams();
+    h.set("s", GROUPS.map(([k]) => state[k]).join(","));
+    if (state.name) { h.set("n", state.name); h.set("t", state.nameStyle); h.set("f", state.font); }
+    history.replaceState(null, "", "#" + h.toString());
+  }
+  const matchPreset = () => Object.keys(PRESETS).find(p => GROUPS.every(([k]) => PRESETS[p].o[k] === state[k])) || null;
+
+  // ---------- renderer ----------
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+  const controls = new THREE.OrbitControls(cam, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enableZoom = false;
+  scene.add(new THREE.HemisphereLight(0xdde4ff, 0x202024, 0.15));
+  const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(160, 220, 260); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffd6de, 0.5); rim.position.set(-260, -80, -200); scene.add(rim);
+
+  const group = new THREE.Group();
+  group.rotation.x = Math.PI;
+  scene.add(group);
+  const centered = new THREE.Group();
+  centered.position.set(-PW / 2, -PL / 2, -3.6);
+  group.add(centered);
+  const caseGroup = new THREE.Group();
+  centered.add(caseGroup);
+
+  const tpu = c => new THREE.MeshStandardMaterial({color: c, roughness: 0.78, metalness: 0, envMapIntensity: 0.12, side: THREE.DoubleSide});
+  const caseMat = tpu("#121214"), accMat = tpu("#121214"), keyMat = tpu("#ff5a1f"), textMat = tpu("#121214");
+  let accSame = true, keySame = false, textSame = true;
+
+  let R = 330, anim = null;
+  function go(name, instant) {
+    const d = new THREE.Vector3(...VIEWS[name]).normalize().multiplyScalar(R);
+    const from = cam.position.clone(), t0 = performance.now();
+    const ms = instant || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
+    const tFrom = controls.target.clone(), tTo = new THREE.Vector3();
+    anim = now => {
+      const k = ms ? Math.min((now - t0) / ms, 1) : 1, e = 1 - (1 - k) ** 3;
+      cam.position.lerpVectors(from, d, e);
+      controls.target.lerpVectors(tFrom, tTo, e);
+      if (k >= 1) anim = null;
+    };
+  }
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    R = 370 * Math.max(1, 0.8 / cam.aspect);
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+  go("3/4 back", true);
+
+  // ---------- phone ----------
+%%PHONE%%
+  function showPhone(i) {
+    const [name, col] = PHONES[i];
+    document.querySelectorAll("#phoneCol button").forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+    $("phoneName").textContent = name;
+    if (!col) { if (phone) phone.visible = false; return; }
+    if (!phone) { phone = buildPhone(); centered.add(phone); }
+    phone.visible = true;
+    phone.userData.band.color.set(col.band);
+    phone.userData.ringMetal.color.set(col.band);
+    phone.userData.glass.color.set(col.glass);
+    phone.userData.plate.color.set(col.plate);
+  }
+
+  // ---------- building (in a background worker) ----------
+  const WORKER_BOOT = `
+const BASE = "https://cdn.jsdelivr.net/npm/manifold-3d@3.2.1/";
+let fonts = null;
+const ready = import(BASE + "manifold.js").then(m => m.default({locateFile: f => BASE + f})).then(init);
+self.onmessage = async e => {
+  const {id, opt} = e.data;
+  if (e.data.fonts) fonts = e.data.fonts;
+  try {
+    await ready;
+    const r = build(opt, fonts);
+    const tr = [];
+    for (const k of ["body", "keys", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
+    self.postMessage({id, r}, tr);
+  } catch (err) {
+    self.postMessage({id, error: String((err && err.message) || err)});
+  }
+};`;
+  let worker = null, busy = false, pending = null, fontsSent = false, lastMeshes = null;
+  try {
+    const src = $("gen-src").textContent + WORKER_BOOT;
+    worker = new Worker(URL.createObjectURL(new Blob([src], {type: "text/javascript"})), {type: "module"});
+    worker.onmessage = onBuilt;
+    worker.onerror = () => { status.textContent = "Couldn't start the 3D engine. Check your internet connection and reload."; };
+  } catch (e) {
+    status.textContent = "This browser can't run the case builder.";
+  }
+  function requestBuild() {
+    pending = {shell: state.shell, camera: state.camera, back: state.back, buttons: state.buttons, cc: state.cc,
+      name: state.name, nameStyle: state.nameStyle, font: state.font};
+    pump();
+  }
+  function pump() {
+    if (busy || !pending || !worker) return;
+    busy = true;
+    const opt = pending; pending = null;
+    status.textContent = state.back === "smooth" ? "Building…" : "Building… textured backs take a few seconds";
+    worker.postMessage(fontsSent ? {id: 1, opt} : {id: 1, opt, fonts: FONTS});
+    fontsSent = true;
+  }
+  function geometry(m, info, split) {
+    const n = m.numProp, nv = m.pos.length / n;
+    const pos = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) { pos[3 * i] = m.pos[n * i]; pos[3 * i + 1] = m.pos[n * i + 1]; pos[3 * i + 2] = m.pos[n * i + 2]; }
+    let idx = m.idx, na = 0;
+    if (split) {
+      // camera frame (below the back) and button covers (outside the side walls) get the accent colour
+      const a = [], b = [];
+      for (let t = 0; t < idx.length; t += 3) {
+        const i0 = idx[t] * 3, i1 = idx[t + 1] * 3, i2 = idx[t + 2] * 3;
+        const cx = (pos[i0] + pos[i1] + pos[i2]) / 3, cz = (pos[i0 + 2] + pos[i1 + 2] + pos[i2 + 2]) / 3;
+        const acc = cz < info.zBack - 0.02 || cx < info.x0 - 0.02 || cx > info.x1 + 0.02;
+        (acc ? a : b).push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      na = a.length / 3;
+      idx = Uint32Array.from(b.concat(a));
+    }
+    let g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g = g.toNonIndexed();
+    g.computeVertexNormals();
+    if (split) {
+      const nb = idx.length - na * 3;
+      g.addGroup(0, nb, 0);
+      g.addGroup(nb, na * 3, 1);
+    }
+    return g;
+  }
+  function onBuilt(e) {
+    busy = false;
+    if (e.data.error) {
+      status.textContent = "Build failed: " + e.data.error;
+    } else if (!pending) {
+      const r = e.data.r;
+      lastMeshes = r;
+      for (const c of [...caseGroup.children]) { caseGroup.remove(c); c.geometry.dispose(); }
+      caseGroup.add(new THREE.Mesh(geometry(r.body, r.info, true), [caseMat, accMat]));
+      if (r.keys) caseGroup.add(new THREE.Mesh(geometry(r.keys), keyMat));
+      if (r.text) caseGroup.add(new THREE.Mesh(geometry(r.text), textMat));
+      const tris = r.body.tris + (r.keys ? r.keys.tris : 0) + (r.text ? r.text.tris : 0);
+      $("stats").textContent = `Built in ${(r.info.ms / 1000).toFixed(1)} s · ${tris.toLocaleString()} triangles · ${(r.body.volume / 1000).toFixed(1)} cm³ of material`;
+      status.textContent = "";
+    }
+    pump();
+  }
+
+  // ---------- controls ----------
+  $("presets").innerHTML = Object.entries(PRESETS).map(([id, p]) => `<button data-p="${id}" aria-pressed="false">${p.label}</button>`).join("");
+  $("opts").innerHTML = GROUPS.map(([k, title, opts]) => `<div style="margin-bottom:10px"><h2>${title}</h2><div class="row opt" data-k="${k}">${
+    opts.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("")}</div></div>`).join("");
+  $("nameStyle").innerHTML = NAME_STYLES.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("");
+  $("nameFont").innerHTML = FONTS_UI.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("");
+
+  function syncUI() {
+    state.preset = matchPreset();
+    document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === state.preset));
+    $("presetNote").textContent = state.preset ? PRESETS[state.preset].note : "Your own combination.";
+    document.querySelectorAll("#opts .opt").forEach(row => row.querySelectorAll("button")
+      .forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state[row.dataset.k])));
+    document.querySelectorAll("#nameStyle button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.nameStyle));
+    document.querySelectorAll("#nameFont button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.font));
+    $("keyColWrap").hidden = state.buttons !== "keys";
+    $("textColWrap").hidden = state.nameStyle === "hollow";
+    if ($("name").value !== state.name) $("name").value = state.name;
+  }
+  function changed(rebuild = true) {
+    if (state.nameStyle === "filled" && textSame) pickText(1);   // a filled name needs a colour of its own
+    syncUI();
+    writeHash();
+    if (rebuild) requestBuild();
+  }
+  $("presets").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    Object.assign(state, PRESETS[b.dataset.p].o);
+    changed();
+  });
+  $("opts").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state[b.closest(".opt").dataset.k] = b.dataset.v;
+    changed();
+  });
+  $("nameStyle").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.nameStyle = b.dataset.v;
+    changed(!!state.name);
+  });
+  $("nameFont").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.font = b.dataset.v;
+    changed(!!state.name);
+  });
+  let nameTimer = 0;
+  $("name").addEventListener("input", e => {
+    state.name = e.target.value.replace(/[^\x20-\x7e]/g, "").slice(0, 16);
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => changed(), 350);
+  });
+
+  $("views").innerHTML = Object.keys(VIEWS).map(v => `<button data-v="${v}">${v}</button>`).join("");
+  $("views").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); });
+
+  function swatches(el, list, onPick, nameEl) {
+    el.innerHTML = list.map(([n, c], i) => c
+      ? `<button class="sw" data-i="${i}" aria-label="${n}" title="${n}" aria-pressed="false"><span style="background:${c}"></span></button>`
+      : `<button class="sw same" data-i="${i}" aria-label="${n}" title="${n}" aria-pressed="false"><span></span></button>`).join("")
+      + `<input type="color" aria-label="Custom color" title="Custom color" value="#3366cc">`;
+    const mark = i => el.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", +b.dataset.i === i));
+    const pick = i => { mark(i); nameEl.textContent = list[i][0]; onPick(list[i][1]); };
+    el.addEventListener("click", e => { const b = e.target.closest(".sw"); if (b) pick(+b.dataset.i); });
+    el.querySelector("input").addEventListener("input", e => {
+      mark(-1); nameEl.textContent = `Custom ${e.target.value}`; onPick(e.target.value);
+    });
+    return pick;
+  }
+  const followCase = () => {
+    if (accSame) accMat.color.copy(caseMat.color);
+    if (keySame) keyMat.color.copy(caseMat.color);
+    if (textSame) textMat.color.copy(caseMat.color);
+    document.querySelectorAll(".sw.same span").forEach(s => s.style.setProperty("--c1", "#" + caseMat.color.getHexString()));
+  };
+  const pickCase = swatches($("caseCol"), CASE_COLORS, c => { caseMat.color.set(c); followCase(); }, $("caseName"));
+  const pickAcc = swatches($("accCol"), ACC_COLORS, c => { accSame = !c; if (c) accMat.color.set(c); followCase(); }, $("accName"));
+  const pickKey = swatches($("keyCol"), KEY_COLORS, c => { keySame = !c; if (c) keyMat.color.set(c); followCase(); }, $("keyName"));
+  const pickText = swatches($("textCol"), TEXT_COLORS, c => { textSame = !c; if (c) textMat.color.set(c); followCase(); }, $("textName"));
+  pickCase(0); pickAcc(0); pickKey(0); pickText(0);
+
+  $("phoneCol").innerHTML = PHONES.map(([n, c]) => c
+    ? `<button class="sw" aria-label="${n}" title="${n}" aria-pressed="false"><span style="background:${c.glass};box-shadow:inset 0 0 0 3px ${c.band}"></span></button>`
+    : `<button aria-pressed="false">None</button>`).join("");
+  $("phoneCol").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    showPhone([...$("phoneCol").children].indexOf(b));
+  });
+
+  $("caseVis").addEventListener("click", () => {
+    const on = $("caseVis").getAttribute("aria-pressed") !== "true";
+    $("caseVis").setAttribute("aria-pressed", on);
+    caseGroup.visible = on;
+  });
+  $("spin").addEventListener("click", () => {
+    controls.autoRotate = !controls.autoRotate;
+    controls.autoRotateSpeed = 1.6;
+    $("spin").setAttribute("aria-pressed", controls.autoRotate);
+  });
+
+  // ---------- export ----------
+  function stlBlob(parts) {
+    let n = 0;
+    for (const m of parts) n += m.idx.length / 3;
+    const buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf);
+    dv.setUint32(80, n, true);
+    let o = 84;
+    for (const m of parts) {
+      const p = m.pos, s = m.numProp, ix = m.idx;
+      for (let t = 0; t < ix.length; t += 3) {
+        const a = ix[t] * s, b = ix[t + 1] * s, c = ix[t + 2] * s;
+        const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+        const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true);
+        o += 12;
+        for (const v of [a, b, c]) { dv.setFloat32(o, p[v], true); dv.setFloat32(o + 4, p[v + 1], true); dv.setFloat32(o + 8, p[v + 2], true); o += 12; }
+        o += 2;
+      }
+    }
+    return new Blob([buf], {type: "model/stl"});
+  }
+  $("stl").addEventListener("click", () => {
+    if (!lastMeshes) return;
+    const parts = ["body", "keys", "text"].map(k => lastMeshes[k]).filter(Boolean);
+    const slug = (state.preset ? "design-" + state.preset : "custom") + (state.name ? "-" + state.name.replace(/[^A-Za-z0-9]+/g, "-") : "");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(stlBlob(parts));
+    a.download = `iphone17-case-${slug}.stl`.toLowerCase();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  $("link").addEventListener("click", async () => {
+    writeHash();
+    try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Link copied"; }
+    catch (e) { $("link").textContent = "Copy the address bar"; }
+    setTimeout(() => { $("link").textContent = "Copy link to this design"; }, 1800);
+  });
+
+  // ---------- zoom toward the pointer ----------
+  controls.addEventListener("start", () => { anim = null; });
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  let pickPt = null;
+  function pointUnder(e) {
+    const r = canvas.getBoundingClientRect();
+    if (pickPt && performance.now() - pickPt.t < 180 && Math.hypot(e.clientX - pickPt.x, e.clientY - pickPt.y) < 3) {
+      pickPt.t = performance.now();
+      return pickPt.p;
+    }
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, cam);
+    const targets = [caseGroup, phone].filter(o => o && o.visible);
+    const hit = ray.intersectObjects(targets, true)[0];
+    let p = hit && hit.point.clone();
+    if (!p) {
+      const n = cam.getWorldDirection(new THREE.Vector3());
+      p = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, controls.target), new THREE.Vector3()) || controls.target.clone();
+    }
+    pickPt = {x: e.clientX, y: e.clientY, p, t: performance.now()};
+    return p;
+  }
+  function zoomAt(p, f) {
+    const dist = cam.position.distanceTo(p);
+    f = Math.min(Math.max(f, 12 / dist), 1500 / dist);
+    cam.position.sub(p).multiplyScalar(f).add(p);
+    controls.target.sub(p).multiplyScalar(f).add(p);
+    controls.update();
+  }
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    anim = null;
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    zoomAt(pointUnder(e), Math.exp(Math.max(-120, Math.min(120, dy)) * 0.0022));
+  }, {passive: false});
+  // two-finger pinch on touch screens
+  const touches = new Map();
+  let pinch = 0;
+  canvas.addEventListener("pointerdown", e => { if (e.pointerType === "touch") touches.set(e.pointerId, e); });
+  canvas.addEventListener("pointermove", e => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, e);
+    if (touches.size !== 2) return;
+    const [a, b] = [...touches.values()];
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinch) zoomAt(pointUnder({clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2}), pinch / d);
+    pinch = d;
+  });
+  const lift = e => { touches.delete(e.pointerId); pinch = 0; };
+  canvas.addEventListener("pointerup", lift);
+  canvas.addEventListener("pointercancel", lift);
+
+  readHash();
+  changed();
+  showPhone(1);
+  addEventListener("hashchange", () => { readHash(); changed(); });
+  renderer.setAnimationLoop(now => {
+    if (anim) anim(now);
+    controls.update();
+    renderer.render(scene, cam);
+  });
+}
+</script>
+</body>
+</html>
