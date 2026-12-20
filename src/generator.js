@@ -42,6 +42,8 @@ export const OPTIONS = {
   lip: {thick: {LIP_UP: 2.2}, standard: {LIP_UP: 1.0}, raised: {LIP_UP: 1.5}, max: {LIP_UP: 2.0}},
   // material behind the phone (plus 0.2 mm clearance)
   depth: {thick: {BACK: 2.0}, slim: {BACK: 1.2}},
+  // fold-out kickstand on the lower back
+  stand: {fold: {STAND: true}, none: {STAND: false}},
   // drop protection: raised cushions on the four corners
   bumpers: {none: {BUMP: 0}, corners: {BUMP: 1.2}}
 };
@@ -162,7 +164,7 @@ function textSection(text, font) {
 // ---------- the case ----------
 let cache = {key: null};
 function freeCache() {
-  for (const k of ["body", "keys", "buttons", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
+  for (const k of ["body", "keys", "buttons", "stand", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
   cache = {key: null};
 }
 
@@ -170,19 +172,19 @@ export function build(opt, fonts) {
   const t0 = performance.now();
   SEG = opt.quality === "draft" ? 48 : 96;
   // the back texture is real geometry only when asked (STL export); the preview shades it instead
-  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, opt.ports, opt.depth, SEG]);
+  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, opt.ports, opt.depth, opt.stand, SEG]);
   if (cache.key !== key) {
     freeCache();
     bin = [];
     cache = buildBase(opt);
     cache.key = key;
-    const keep = new Set([cache.body, cache.keys, cache.buttons, cache.phone, cache.outer2d]);
+    const keep = new Set([cache.body, cache.keys, cache.buttons, cache.stand, cache.phone, cache.outer2d]);
     for (const o of bin) if (!keep.has(o)) { try { o.delete(); } catch (e) { /* freed */ } }
   }
   bin = [];
   const {phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1} = cache;
   let body = cache.body;
-  const keys = cache.keys, buttons = cache.buttons;
+  const keys = cache.keys, buttons = cache.buttons, stand = cache.stand;
 
   // name on the volume-side wall
   let text = null;
@@ -208,7 +210,7 @@ export function build(opt, fonts) {
   }
 
   const fin = m => m && T(T(m.mirror([1, 0, 0])).translate([PW, 0, 0]));
-  const out = {body: fin(body), keys: fin(keys), buttons: fin(buttons), text: fin(text)};
+  const out = {body: fin(body), keys: fin(keys), buttons: fin(buttons), text: fin(text), stand: fin(stand)};
   const meshes = {};
   for (const k in out) if (out[k] && !out[k].isEmpty()) {
     const mesh = out[k].getMesh();
@@ -224,7 +226,8 @@ export function build(opt, fonts) {
 function buildBase(opt) {
   const P = Object.assign({}, OPTIONS.shell[opt.shell], OPTIONS.camera[opt.camera],
     OPTIONS.buttons[opt.buttons], OPTIONS.lip[opt.lip] || OPTIONS.lip.raised,
-    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none, OPTIONS.depth[opt.depth] || OPTIONS.depth.slim);
+    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none, OPTIONS.depth[opt.depth] || OPTIONS.depth.slim,
+    OPTIONS.stand[opt.stand] || OPTIONS.stand.none);
   const tex = opt.geomTexture ? OPTIONS.back[opt.back] : null;
   const {WALL, CAM_WIN, WIN_R, FRAME_W} = P;
 
@@ -403,15 +406,34 @@ function buildBase(opt) {
   body = D(body, sideCut(ccIn, PW - 1, PW + CLR + 0.3));
   body = D(body, hull([sideCut(ccIn, PW + CLR + 0.29, PW + CLR + 0.3), sideCut(ccOut, x1 - 0.01, x1 + 0.5)]));
 
+  // fold-out kickstand (stands the phone upright): a rigid plate (print it in PLA or PETG) that
+  // lies in a recess on the lower back, its free end showing at the bottom edge. It is hinged on
+  // two pin stubs at its top end that snap into sockets in the recess walls; the TPU grips the
+  // pins, so the stand holds whatever angle it is opened to.
+  let stand = null;
+  if (P.STAND) {
+    const KW = 20, KL = 50, KT = 1.2, G = 0.3, PIN_R = 0.6, STUB = 1.1;
+    const xc = PW / 2, yEnd = y1 - 0.4, yH = yEnd - KL + KT / 2;
+    const rec = Math.min(KT + 0.1, P.BACK - 0.6);          // recess depth (thin backs: the plate stands proud)
+    const zIn = zBack + rec - 0.1, zOut = zIn - KT, zc = (zIn + zOut) / 2;
+    const xa = xc - KW / 2, xb = xc + KW / 2;
+    body = D(body, ext(rrect(xa - G, yH - KT / 2 - G, xb + G, y1 + 2, 1.0), zBack - 2, zBack + rec));
+    const circ = (r, y, z) => T(T(CS.circle(r, SEG)).translate([y, z]));
+    body = D(body, sideCut(circ(PIN_R + 0.08, yH, zc), xa - G - STUB - 0.2, xb + G + STUB + 0.2));
+    const flat = I(rrect(xa, yH - 3, xb, yEnd, 1.2), T(T(CS.square([KW + 2, yEnd - yH])).translate([xa - 1, yH])));
+    stand = T(M.union([ext(flat, zOut, zIn), sideCut(circ(KT / 2, yH, zc), xa, xb),
+      sideCut(circ(PIN_R, yH, zc), xa - G - STUB, xb + G + STUB)]));
+  }
+
   // bottom: USB-C + speaker/mic openings
   const [ux, uz, uw, uh] = USB_C;
   if (opt.ports === "pills") {
     // squarish USB-C opening and separate pill openings sized to the grilles (speaker 5 holes,
     // mic 3 holes), all with straight walls; x is mirrored into the build frame
-    body = D(body, bottomCut(rrect(ux - 6.85, uz - 3.55, ux + 6.85, uz + 3.55, 1.3), PL - 1, y1 + 1));
+    body = D(body, bottomCut(rrect(ux - 6.85, uz - 3.55, ux + 6.85, uz + 3.55, 0.9), PL - 1, y1 + 1));
     for (const [xc, len] of [[PW - 20.0, 12.4], [PW - 49.45, 7.6]])
       body = D(body, bottomCut(slot2d(xc, BTN_Z, len, 2.8), PL - 1, y1 + 1));
-    return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
+    return {body, keys, buttons, stand, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
   }
   const usbIn = slot2d(ux, uz, uw, uh), usbOut = slot2d(ux, uz, uw + 1.6, uh + 1.0);
   body = D(body, bottomCut(usbIn, PL - 1, PL + CLR + 0.3));
@@ -419,5 +441,5 @@ function buildBase(opt) {
   for (const [sx0, sx1] of SPK_SLOTS)
     body = D(body, bottomCut(slot2d((sx0 + sx1) / 2, BTN_Z, sx1 - sx0, 2.6), PL - 1, y1 + 3));
 
-  return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
+  return {body, keys, buttons, stand, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
 }

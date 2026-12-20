@@ -95,7 +95,7 @@ button:disabled{opacity:.6;cursor:progress}
       <img id="photoImg" alt="Photo render of your case">
       <div class="actions"><button id="photoSave">Save PNG</button><button id="photoClose">Close</button></div>
     </dialog>
-    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export.</p>
+    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export. Print the kickstand plate in a rigid filament (PLA or PETG) and snap its two pins into the sockets in the case.</p>
   </aside>
 </div>
 
@@ -118,7 +118,8 @@ button:disabled{opacity:.6;cursor:progress}
     ["lip", "Screen lip", [["thick", "Thick 2.4 mm"], ["max", "Extra 2.2 mm"], ["raised", "Raised 1.7 mm"], ["standard", "Standard 1.2 mm"]]],
     ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]],
     ["ports", "Bottom openings", [["pills", "Pill grilles + square USB-C"], ["slots", "Long slots"]]],
-    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]]
+    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]],
+    ["stand", "Kickstand", [["fold", "Fold-out kickstand"], ["none", "None"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
   const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
@@ -157,7 +158,7 @@ button:disabled{opacity:.6;cursor:progress}
   // ---------- state ----------
   // a plain case to start from: nothing added until you choose it
   const PLAIN = {shell: "soft", camera: "lenses", back: "smooth", buttons: "keys", cc: "open", lip: "thick", bumpers: "none",
-    ports: "pills", depth: "thick"};
+    ports: "pills", depth: "thick", stand: "fold"};
   const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -211,6 +212,8 @@ button:disabled{opacity:.6;cursor:progress}
   const tpu = c => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.72, metalness: 0, envMapIntensity: 0.16,
     sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0x6a6a70), side: THREE.DoubleSide});
   const caseMat = tpu("#121214"), accMat = tpu("#121214"), keyMat = tpu("#ff5a1f"), textMat = tpu("#121214");
+  // the kickstand plate: brushed metal look in a darker shade of the case colour
+  const standMat = new THREE.MeshPhysicalMaterial({color: 0x888888, metalness: 0.75, roughness: 0.38, envMapIntensity: 0.9});
   const backMat = tpu("#121214");
 
   // Back textures are shaded with a normal map in the live view (instant); the STL export
@@ -309,7 +312,7 @@ self.onmessage = async e => {
     await ready;
     const r = build(opt, fonts);
     const tr = [];
-    for (const k of ["body", "keys", "buttons", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
+    for (const k of ["body", "keys", "buttons", "text", "stand"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
     self.postMessage({id, r}, tr);
   } catch (err) {
     self.postMessage({id, error: String((err && err.message) || err)});
@@ -328,14 +331,14 @@ self.onmessage = async e => {
   // so most clicks swap in a finished case at once.
   const built = new Map();
   const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc, lip: o.lip,
-    bumpers: o.bumpers, ports: o.ports, depth: o.depth, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
-  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.name,
+    bumpers: o.bumpers, ports: o.ports, depth: o.depth, stand: o.stand, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.stand, o.name,
     o.name ? o.nameStyle : "", o.name ? o.font : ""]);
   let shownKey = null;
   function remember(k, r) {
     if (built.has(k)) return;
     const geos = {body: geometry(r.body, r.info, true)};
-    for (const part of ["keys", "buttons", "text"]) if (r[part]) geos[part] = geometry(r[part]);
+    for (const part of ["keys", "buttons", "text", "stand"]) if (r[part]) geos[part] = geometry(r[part]);
     built.set(k, {geos, ms: r.info.ms, volume: r.body.volume});
     while (built.size > 30) {
       const old = [...built.keys()].find(x => x !== shownKey);
@@ -353,6 +356,7 @@ self.onmessage = async e => {
     if (e.geos.keys) add(e.geos.keys, keyMat);
     if (e.geos.buttons) add(e.geos.buttons, accMat);
     if (e.geos.text) add(e.geos.text, textMat);
+    if (e.geos.stand) add(e.geos.stand, standMat);
     $("stats").textContent = (instant ? "Updated instantly" : `Updated in ${e.ms} ms`) + ` · about ${(e.volume / 1000).toFixed(1)} cm³ of material`;
     status.textContent = "";
   }
@@ -514,6 +518,7 @@ self.onmessage = async e => {
     if (accSame) accMat.color.copy(caseMat.color);
     if (keySame) keyMat.color.copy(caseMat.color);
     if (textSame) textMat.color.copy(caseMat.color);
+    standMat.color.copy(caseMat.color).lerp(new THREE.Color(0xb0a8a8), 0.35);
     document.querySelectorAll(".sw.same span").forEach(s => s.style.setProperty("--c1", "#" + caseMat.color.getHexString()));
   };
   const pickCase = swatches($("caseCol"), CASE_COLORS, c => { caseMat.color.set(c); followCase(); }, $("caseName"));
@@ -583,10 +588,10 @@ self.onmessage = async e => {
       $("stl").textContent = "Export STL";
       if (e.data.error) { status.textContent = "Export failed: " + e.data.error; return; }
       const r = e.data.r;
-      download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
+      download(stlBlob(["body", "keys", "buttons", "text", "stand"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
     });
     exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
-      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, name: state.name,
+      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, stand: state.stand, name: state.name,
       nameStyle: state.nameStyle, font: state.font, quality: "fine", geomTexture: true}});
   });
 
