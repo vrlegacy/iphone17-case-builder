@@ -95,7 +95,7 @@ button:disabled{opacity:.6;cursor:progress}
       <img id="photoImg" alt="Photo render of your case">
       <div class="actions"><button id="photoSave">Save PNG</button><button id="photoClose">Close</button></div>
     </dialog>
-    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export. Print the kickstand plate in a rigid filament (PLA or PETG) and snap its two pins into the sockets in the case.</p>
+    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export.</p>
   </aside>
 </div>
 
@@ -117,9 +117,8 @@ button:disabled{opacity:.6;cursor:progress}
     ["cc", "Camera Control opening", [["open", "Open rectangle"], ["slot", "Rounded slot"], ["rect", "Chamfered rectangle"]]],
     ["lip", "Screen lip", [["thick", "Thick 2.4 mm"], ["max", "Extra 2.2 mm"], ["raised", "Raised 1.7 mm"], ["standard", "Standard 1.2 mm"]]],
     ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]],
-    ["ports", "Bottom openings", [["pills", "Pill grilles + square USB-C"], ["slots", "Long slots"]]],
-    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]],
-    ["stand", "Kickstand", [["fold", "Fold-out kickstand"], ["none", "None"]]]
+    ["ports", "Bottom openings", [["pills", "Pill grilles, square USB-C, notch"], ["slots", "Long slots"]]],
+    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
   const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
@@ -158,7 +157,7 @@ button:disabled{opacity:.6;cursor:progress}
   // ---------- state ----------
   // a plain case to start from: nothing added until you choose it
   const PLAIN = {shell: "soft", camera: "lenses", back: "smooth", buttons: "keys", cc: "open", lip: "thick", bumpers: "none",
-    ports: "pills", depth: "thick", stand: "fold"};
+    ports: "pills", depth: "thick"};
   const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -212,8 +211,6 @@ button:disabled{opacity:.6;cursor:progress}
   const tpu = c => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.72, metalness: 0, envMapIntensity: 0.16,
     sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0x6a6a70), side: THREE.DoubleSide});
   const caseMat = tpu("#121214"), accMat = tpu("#121214"), keyMat = tpu("#ff5a1f"), textMat = tpu("#121214");
-  // the kickstand plate: brushed metal look in a darker shade of the case colour
-  const standMat = new THREE.MeshPhysicalMaterial({color: 0x888888, metalness: 0.75, roughness: 0.38, envMapIntensity: 0.9});
   const backMat = tpu("#121214");
 
   // Back textures are shaded with a normal map in the live view (instant); the STL export
@@ -312,7 +309,7 @@ self.onmessage = async e => {
     await ready;
     const r = build(opt, fonts);
     const tr = [];
-    for (const k of ["body", "keys", "buttons", "text", "stand"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
+    for (const k of ["body", "keys", "buttons", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
     self.postMessage({id, r}, tr);
   } catch (err) {
     self.postMessage({id, error: String((err && err.message) || err)});
@@ -331,14 +328,14 @@ self.onmessage = async e => {
   // so most clicks swap in a finished case at once.
   const built = new Map();
   const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc, lip: o.lip,
-    bumpers: o.bumpers, ports: o.ports, depth: o.depth, stand: o.stand, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
-  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.stand, o.name,
+    bumpers: o.bumpers, ports: o.ports, depth: o.depth, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.name,
     o.name ? o.nameStyle : "", o.name ? o.font : ""]);
   let shownKey = null;
   function remember(k, r) {
     if (built.has(k)) return;
     const geos = {body: geometry(r.body, r.info, true)};
-    for (const part of ["keys", "buttons", "text", "stand"]) if (r[part]) geos[part] = geometry(r[part]);
+    for (const part of ["keys", "buttons", "text"]) if (r[part]) geos[part] = geometry(r[part]);
     built.set(k, {geos, ms: r.info.ms, volume: r.body.volume});
     while (built.size > 30) {
       const old = [...built.keys()].find(x => x !== shownKey);
@@ -356,7 +353,6 @@ self.onmessage = async e => {
     if (e.geos.keys) add(e.geos.keys, keyMat);
     if (e.geos.buttons) add(e.geos.buttons, accMat);
     if (e.geos.text) add(e.geos.text, textMat);
-    if (e.geos.stand) add(e.geos.stand, standMat);
     $("stats").textContent = (instant ? "Updated instantly" : `Updated in ${e.ms} ms`) + ` · about ${(e.volume / 1000).toFixed(1)} cm³ of material`;
     status.textContent = "";
   }
@@ -416,6 +412,44 @@ self.onmessage = async e => {
       }
     }
   }
+  // Smooth normals across shallow angles (rounded edges, curved sides) and hard edges at creases.
+  function creaseNormals(g, deg) {
+    const p = g.attributes.position.array, nf = p.length / 9, fn = new Float32Array(nf * 3);
+    const nrm = new Float32Array(p.length), cos = Math.cos(deg * Math.PI / 180);
+    for (let f = 0; f < nf; f++) {
+      const o = f * 9;
+      const ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2];
+      const bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
+      fn[f * 3] = ay * bz - az * by; fn[f * 3 + 1] = az * bx - ax * bz; fn[f * 3 + 2] = ax * by - ay * bx;   // area-weighted
+    }
+    const groups = new Map(), key = i => `${Math.round(p[i] * 1e3)},${Math.round(p[i + 1] * 1e3)},${Math.round(p[i + 2] * 1e3)}`;
+    for (let v = 0; v < p.length / 3; v++) {
+      const k = key(v * 3);
+      let list = groups.get(k);
+      if (!list) groups.set(k, list = []);
+      list.push(v);
+    }
+    const unit = new Float32Array(nf * 3);
+    for (let f = 0; f < nf; f++) {
+      const l = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1;
+      unit[f * 3] = fn[f * 3] / l; unit[f * 3 + 1] = fn[f * 3 + 1] / l; unit[f * 3 + 2] = fn[f * 3 + 2] / l;
+    }
+    for (const list of groups.values()) {
+      for (const v of list) {
+        const f = (v / 3) | 0;
+        let x = 0, y = 0, z = 0;
+        for (const w of list) {
+          const h = (w / 3) | 0;
+          if (unit[f * 3] * unit[h * 3] + unit[f * 3 + 1] * unit[h * 3 + 1] + unit[f * 3 + 2] * unit[h * 3 + 2] >= cos) {
+            x += fn[h * 3]; y += fn[h * 3 + 1]; z += fn[h * 3 + 2];
+          }
+        }
+        const l = Math.hypot(x, y, z) || 1;
+        nrm[v * 3] = x / l; nrm[v * 3 + 1] = y / l; nrm[v * 3 + 2] = z / l;
+      }
+    }
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+  }
   function geometry(m, info, split) {
     const n = m.numProp, nv = m.pos.length / n;
     const pos = new Float32Array(nv * 3);
@@ -442,7 +476,7 @@ self.onmessage = async e => {
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g = g.toNonIndexed();
-    g.computeVertexNormals();
+    creaseNormals(g, 30);
     if (split) {
       const p = g.attributes.position.array, uv = new Float32Array(p.length / 3 * 2);
       for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { uv[j] = p[i]; uv[j + 1] = p[i + 1]; }
@@ -518,7 +552,6 @@ self.onmessage = async e => {
     if (accSame) accMat.color.copy(caseMat.color);
     if (keySame) keyMat.color.copy(caseMat.color);
     if (textSame) textMat.color.copy(caseMat.color);
-    standMat.color.copy(caseMat.color).lerp(new THREE.Color(0xb0a8a8), 0.35);
     document.querySelectorAll(".sw.same span").forEach(s => s.style.setProperty("--c1", "#" + caseMat.color.getHexString()));
   };
   const pickCase = swatches($("caseCol"), CASE_COLORS, c => { caseMat.color.set(c); followCase(); }, $("caseName"));
@@ -588,10 +621,10 @@ self.onmessage = async e => {
       $("stl").textContent = "Export STL";
       if (e.data.error) { status.textContent = "Export failed: " + e.data.error; return; }
       const r = e.data.r;
-      download(stlBlob(["body", "keys", "buttons", "text", "stand"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
+      download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
     });
     exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
-      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, stand: state.stand, name: state.name,
+      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, name: state.name,
       nameStyle: state.nameStyle, font: state.font, quality: "fine", geomTexture: true}});
   });
 

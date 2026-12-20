@@ -18,8 +18,7 @@ geometry engine, so every combination is a real, closed solid.
 | Buttons | Slim covers · Bold covers · Colour keys + dog-bone volume rocker |
 | Screen lip | Thick 2.4 mm (default) · 2.2 · 1.7 · 1.2 mm above the glass, soft inner chamfer, earpiece notch |
 | Back thickness | Thick 2.2 mm (default) · Slim 1.4 mm behind the phone |
-| Bottom openings | Pill grilles + square USB-C (default) · Long slots |
-| Kickstand | Fold-out plate on the lower back (default) · None. Print the plate in PLA or PETG; its pins snap into sockets in the TPU case, which grips them so the stand holds any angle |
+| Bottom openings | Pill grilles, square USB-C and a hollow notch through the back edge under the port (default) · Long slots |
 | Drop protection | None · Corner bumpers (1.2 mm cushions on all four corners) |
 | Camera Control | Open rectangle with straight walls (default) · Rounded slot · Chamfered rectangle |
 | Name | Up to 16 characters on the volume side: hollow, filled or bump |

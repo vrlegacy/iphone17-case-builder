@@ -95,7 +95,7 @@ button:disabled{opacity:.6;cursor:progress}
       <img id="photoImg" alt="Photo render of your case">
       <div class="actions"><button id="photoSave">Save PNG</button><button id="photoClose">Close</button></div>
     </dialog>
-    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export. Print the kickstand plate in a rigid filament (PLA or PETG) and snap its two pins into the sockets in the case.</p>
+    <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export.</p>
   </aside>
 </div>
 
@@ -144,8 +144,6 @@ export const OPTIONS = {
   lip: {thick: {LIP_UP: 2.2}, standard: {LIP_UP: 1.0}, raised: {LIP_UP: 1.5}, max: {LIP_UP: 2.0}},
   // material behind the phone (plus 0.2 mm clearance)
   depth: {thick: {BACK: 2.0}, slim: {BACK: 1.2}},
-  // fold-out kickstand on the lower back
-  stand: {fold: {STAND: true}, none: {STAND: false}},
   // drop protection: raised cushions on the four corners
   bumpers: {none: {BUMP: 0}, corners: {BUMP: 1.2}}
 };
@@ -266,27 +264,27 @@ function textSection(text, font) {
 // ---------- the case ----------
 let cache = {key: null};
 function freeCache() {
-  for (const k of ["body", "keys", "buttons", "stand", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
+  for (const k of ["body", "keys", "buttons", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
   cache = {key: null};
 }
 
 export function build(opt, fonts) {
   const t0 = performance.now();
-  SEG = opt.quality === "draft" ? 48 : 96;
+  SEG = opt.quality === "draft" ? 64 : 96;
   // the back texture is real geometry only when asked (STL export); the preview shades it instead
-  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, opt.ports, opt.depth, opt.stand, SEG]);
+  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, opt.ports, opt.depth, SEG]);
   if (cache.key !== key) {
     freeCache();
     bin = [];
     cache = buildBase(opt);
     cache.key = key;
-    const keep = new Set([cache.body, cache.keys, cache.buttons, cache.stand, cache.phone, cache.outer2d]);
+    const keep = new Set([cache.body, cache.keys, cache.buttons, cache.phone, cache.outer2d]);
     for (const o of bin) if (!keep.has(o)) { try { o.delete(); } catch (e) { /* freed */ } }
   }
   bin = [];
   const {phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1} = cache;
   let body = cache.body;
-  const keys = cache.keys, buttons = cache.buttons, stand = cache.stand;
+  const keys = cache.keys, buttons = cache.buttons;
 
   // name on the volume-side wall
   let text = null;
@@ -312,7 +310,7 @@ export function build(opt, fonts) {
   }
 
   const fin = m => m && T(T(m.mirror([1, 0, 0])).translate([PW, 0, 0]));
-  const out = {body: fin(body), keys: fin(keys), buttons: fin(buttons), text: fin(text), stand: fin(stand)};
+  const out = {body: fin(body), keys: fin(keys), buttons: fin(buttons), text: fin(text)};
   const meshes = {};
   for (const k in out) if (out[k] && !out[k].isEmpty()) {
     const mesh = out[k].getMesh();
@@ -328,8 +326,7 @@ export function build(opt, fonts) {
 function buildBase(opt) {
   const P = Object.assign({}, OPTIONS.shell[opt.shell], OPTIONS.camera[opt.camera],
     OPTIONS.buttons[opt.buttons], OPTIONS.lip[opt.lip] || OPTIONS.lip.raised,
-    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none, OPTIONS.depth[opt.depth] || OPTIONS.depth.slim,
-    OPTIONS.stand[opt.stand] || OPTIONS.stand.none);
+    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none, OPTIONS.depth[opt.depth] || OPTIONS.depth.slim);
   const tex = opt.geomTexture ? OPTIONS.back[opt.back] : null;
   const {WALL, CAM_WIN, WIN_R, FRAME_W} = P;
 
@@ -473,7 +470,7 @@ function buildBase(opt) {
         prev = top;
       }
       let k = T(M.union(parts));
-      if (marks) k = D(k, sideCut(marks, ox + s * (PROUD - 0.15), ox + s * (PROUD + 0.2)));
+      if (marks) k = D(k, sideCut(marks, ox + s * (PROUD - 0.3), ox + s * (PROUD + 0.2)));
       if (cap) {
         const c = I(k, sideCut(cap, ox + s * (PROUD - 0.35), ox + s * (PROUD + 0.1)));
         k = D(k, c);
@@ -482,7 +479,7 @@ function buildBase(opt) {
       collarParts.push(k);
     };
     const bar = (yc, w, h) => rrect(yc - w / 2, BTN_Z - h / 2, yc + w / 2, BTN_Z + h / 2, 0.1);
-    const marks = T(CS.union([bar(vp[0], 1.8, 0.28), bar(vp[0], 0.28, 1.8), bar(vm[0], 0.28, 1.8)]));
+    const marks = T(CS.union([bar(vp[0], 2.2, 0.36), bar(vp[0], 0.36, 2.2), bar(vm[0], 0.36, 2.2)]));
     key("L", rocker2d, null, marks);
     for (const [side, [yc, len]] of [["L", LEFT_BTNS[0]], ["R", SIDE_BTN]]) {
       const shape = slot2d(yc, BTN_Z, len + 0.6, KEY_W);
@@ -493,11 +490,12 @@ function buildBase(opt) {
   }
 
   // Camera Control: open, chamfered
+  const EDGE = 0.35;   // softened outer edge on the openings
   let ccIn, ccOut;
   if (opt.cc === "open") {
     // big open rectangle with straight walls: the whole control and the frame around it show
     ccIn = rrect(CAM_CTRL[0] - 10.5, BTN_Z - 3.5, CAM_CTRL[0] + 10.5, BTN_Z + 3.5, 0.8);
-    ccOut = ccIn;
+    ccOut = off(ccIn, EDGE, "Round", SEG);
   } else if (opt.cc === "rect") {
     ccIn = rrect(CAM_CTRL[0] - 12.5, BTN_Z - 2.8, CAM_CTRL[0] + 12.5, BTN_Z + 2.8, 1.0);
     ccOut = rrect(CAM_CTRL[0] - 13.4, BTN_Z - 3.7, CAM_CTRL[0] + 13.4, BTN_Z + 3.7, 1.6);
@@ -506,25 +504,11 @@ function buildBase(opt) {
     ccOut = slot2d(CAM_CTRL[0], BTN_Z, 27.0, 7.0);
   }
   body = D(body, sideCut(ccIn, PW - 1, PW + CLR + 0.3));
-  body = D(body, hull([sideCut(ccIn, PW + CLR + 0.29, PW + CLR + 0.3), sideCut(ccOut, x1 - 0.01, x1 + 0.5)]));
-
-  // fold-out kickstand (stands the phone upright): a rigid plate (print it in PLA or PETG) that
-  // lies in a recess on the lower back, its free end showing at the bottom edge. It is hinged on
-  // two pin stubs at its top end that snap into sockets in the recess walls; the TPU grips the
-  // pins, so the stand holds whatever angle it is opened to.
-  let stand = null;
-  if (P.STAND) {
-    const KW = 20, KL = 50, KT = 1.2, G = 0.3, PIN_R = 0.6, STUB = 1.1;
-    const xc = PW / 2, yEnd = y1 - 0.4, yH = yEnd - KL + KT / 2;
-    const rec = Math.min(KT + 0.1, P.BACK - 0.6);          // recess depth (thin backs: the plate stands proud)
-    const zIn = zBack + rec - 0.1, zOut = zIn - KT, zc = (zIn + zOut) / 2;
-    const xa = xc - KW / 2, xb = xc + KW / 2;
-    body = D(body, ext(rrect(xa - G, yH - KT / 2 - G, xb + G, y1 + 2, 1.0), zBack - 2, zBack + rec));
-    const circ = (r, y, z) => T(T(CS.circle(r, SEG)).translate([y, z]));
-    body = D(body, sideCut(circ(PIN_R + 0.08, yH, zc), xa - G - STUB - 0.2, xb + G + STUB + 0.2));
-    const flat = I(rrect(xa, yH - 3, xb, yEnd, 1.2), T(T(CS.square([KW + 2, yEnd - yH])).translate([xa - 1, yH])));
-    stand = T(M.union([ext(flat, zOut, zIn), sideCut(circ(KT / 2, yH, zc), xa, xb),
-      sideCut(circ(PIN_R, yH, zc), xa - G - STUB, xb + G + STUB)]));
+  if (opt.cc === "open") {
+    body = D(body, sideCut(ccIn, PW, x1 + 1));
+    body = D(body, hull([sideCut(ccIn, x1 - EDGE, x1 - EDGE + 0.01), sideCut(ccOut, x1 + 0.01, x1 + 0.02)]));
+  } else {
+    body = D(body, hull([sideCut(ccIn, PW + CLR + 0.29, PW + CLR + 0.3), sideCut(ccOut, x1 - 0.01, x1 + 0.5)]));
   }
 
   // bottom: USB-C + speaker/mic openings
@@ -532,10 +516,15 @@ function buildBase(opt) {
   if (opt.ports === "pills") {
     // squarish USB-C opening and separate pill openings sized to the grilles (speaker 5 holes,
     // mic 3 holes), all with straight walls; x is mirrored into the build frame
-    body = D(body, bottomCut(rrect(ux - 6.85, uz - 3.55, ux + 6.85, uz + 3.55, 0.9), PL - 1, y1 + 1));
-    for (const [xc, len] of [[PW - 20.0, 12.4], [PW - 49.45, 7.6]])
-      body = D(body, bottomCut(slot2d(xc, BTN_Z, len, 2.8), PL - 1, y1 + 1));
-    return {body, keys, buttons, stand, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
+    const cutOut = cs => {
+      body = D(body, bottomCut(cs, PL - 1.2, y1 + 1));
+      body = D(body, hull([bottomCut(cs, y1 - EDGE, y1 - EDGE + 0.01), bottomCut(off(cs, EDGE, "Round", SEG), y1 + 0.01, y1 + 0.02)]));
+    };
+    cutOut(rrect(ux - 6.85, uz - 3.55, ux + 6.85, uz + 3.55, 0.9));
+    for (const [xc, len] of [[PW - 20.0, 12.4], [PW - 49.45, 7.6]]) cutOut(slot2d(xc, BTN_Z, len, 2.8));
+    // hollow notch through the back edge under the port, 20 mm wide, up to the phone's back glass
+    cutOut(rrect(ux - 10, zBack - 3, ux + 10, 0.0, 0.6));
+    return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
   }
   const usbIn = slot2d(ux, uz, uw, uh), usbOut = slot2d(ux, uz, uw + 1.6, uh + 1.0);
   body = D(body, bottomCut(usbIn, PL - 1, PL + CLR + 0.3));
@@ -543,7 +532,7 @@ function buildBase(opt) {
   for (const [sx0, sx1] of SPK_SLOTS)
     body = D(body, bottomCut(slot2d((sx0 + sx1) / 2, BTN_Z, sx1 - sx0, 2.6), PL - 1, y1 + 3));
 
-  return {body, keys, buttons, stand, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
+  return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
 }
 
 </script>
@@ -562,9 +551,8 @@ function buildBase(opt) {
     ["cc", "Camera Control opening", [["open", "Open rectangle"], ["slot", "Rounded slot"], ["rect", "Chamfered rectangle"]]],
     ["lip", "Screen lip", [["thick", "Thick 2.4 mm"], ["max", "Extra 2.2 mm"], ["raised", "Raised 1.7 mm"], ["standard", "Standard 1.2 mm"]]],
     ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]],
-    ["ports", "Bottom openings", [["pills", "Pill grilles + square USB-C"], ["slots", "Long slots"]]],
-    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]],
-    ["stand", "Kickstand", [["fold", "Fold-out kickstand"], ["none", "None"]]]
+    ["ports", "Bottom openings", [["pills", "Pill grilles, square USB-C, notch"], ["slots", "Long slots"]]],
+    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
   const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
@@ -603,7 +591,7 @@ function buildBase(opt) {
   // ---------- state ----------
   // a plain case to start from: nothing added until you choose it
   const PLAIN = {shell: "soft", camera: "lenses", back: "smooth", buttons: "keys", cc: "open", lip: "thick", bumpers: "none",
-    ports: "pills", depth: "thick", stand: "fold"};
+    ports: "pills", depth: "thick"};
   const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -657,8 +645,6 @@ function buildBase(opt) {
   const tpu = c => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.72, metalness: 0, envMapIntensity: 0.16,
     sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0x6a6a70), side: THREE.DoubleSide});
   const caseMat = tpu("#121214"), accMat = tpu("#121214"), keyMat = tpu("#ff5a1f"), textMat = tpu("#121214");
-  // the kickstand plate: brushed metal look in a darker shade of the case colour
-  const standMat = new THREE.MeshPhysicalMaterial({color: 0x888888, metalness: 0.75, roughness: 0.38, envMapIntensity: 0.9});
   const backMat = tpu("#121214");
 
   // Back textures are shaded with a normal map in the live view (instant); the STL export
@@ -878,7 +864,7 @@ self.onmessage = async e => {
     await ready;
     const r = build(opt, fonts);
     const tr = [];
-    for (const k of ["body", "keys", "buttons", "text", "stand"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
+    for (const k of ["body", "keys", "buttons", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
     self.postMessage({id, r}, tr);
   } catch (err) {
     self.postMessage({id, error: String((err && err.message) || err)});
@@ -897,14 +883,14 @@ self.onmessage = async e => {
   // so most clicks swap in a finished case at once.
   const built = new Map();
   const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc, lip: o.lip,
-    bumpers: o.bumpers, ports: o.ports, depth: o.depth, stand: o.stand, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
-  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.stand, o.name,
+    bumpers: o.bumpers, ports: o.ports, depth: o.depth, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.name,
     o.name ? o.nameStyle : "", o.name ? o.font : ""]);
   let shownKey = null;
   function remember(k, r) {
     if (built.has(k)) return;
     const geos = {body: geometry(r.body, r.info, true)};
-    for (const part of ["keys", "buttons", "text", "stand"]) if (r[part]) geos[part] = geometry(r[part]);
+    for (const part of ["keys", "buttons", "text"]) if (r[part]) geos[part] = geometry(r[part]);
     built.set(k, {geos, ms: r.info.ms, volume: r.body.volume});
     while (built.size > 30) {
       const old = [...built.keys()].find(x => x !== shownKey);
@@ -922,7 +908,6 @@ self.onmessage = async e => {
     if (e.geos.keys) add(e.geos.keys, keyMat);
     if (e.geos.buttons) add(e.geos.buttons, accMat);
     if (e.geos.text) add(e.geos.text, textMat);
-    if (e.geos.stand) add(e.geos.stand, standMat);
     $("stats").textContent = (instant ? "Updated instantly" : `Updated in ${e.ms} ms`) + ` · about ${(e.volume / 1000).toFixed(1)} cm³ of material`;
     status.textContent = "";
   }
@@ -982,6 +967,44 @@ self.onmessage = async e => {
       }
     }
   }
+  // Smooth normals across shallow angles (rounded edges, curved sides) and hard edges at creases.
+  function creaseNormals(g, deg) {
+    const p = g.attributes.position.array, nf = p.length / 9, fn = new Float32Array(nf * 3);
+    const nrm = new Float32Array(p.length), cos = Math.cos(deg * Math.PI / 180);
+    for (let f = 0; f < nf; f++) {
+      const o = f * 9;
+      const ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2];
+      const bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
+      fn[f * 3] = ay * bz - az * by; fn[f * 3 + 1] = az * bx - ax * bz; fn[f * 3 + 2] = ax * by - ay * bx;   // area-weighted
+    }
+    const groups = new Map(), key = i => `${Math.round(p[i] * 1e3)},${Math.round(p[i + 1] * 1e3)},${Math.round(p[i + 2] * 1e3)}`;
+    for (let v = 0; v < p.length / 3; v++) {
+      const k = key(v * 3);
+      let list = groups.get(k);
+      if (!list) groups.set(k, list = []);
+      list.push(v);
+    }
+    const unit = new Float32Array(nf * 3);
+    for (let f = 0; f < nf; f++) {
+      const l = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1;
+      unit[f * 3] = fn[f * 3] / l; unit[f * 3 + 1] = fn[f * 3 + 1] / l; unit[f * 3 + 2] = fn[f * 3 + 2] / l;
+    }
+    for (const list of groups.values()) {
+      for (const v of list) {
+        const f = (v / 3) | 0;
+        let x = 0, y = 0, z = 0;
+        for (const w of list) {
+          const h = (w / 3) | 0;
+          if (unit[f * 3] * unit[h * 3] + unit[f * 3 + 1] * unit[h * 3 + 1] + unit[f * 3 + 2] * unit[h * 3 + 2] >= cos) {
+            x += fn[h * 3]; y += fn[h * 3 + 1]; z += fn[h * 3 + 2];
+          }
+        }
+        const l = Math.hypot(x, y, z) || 1;
+        nrm[v * 3] = x / l; nrm[v * 3 + 1] = y / l; nrm[v * 3 + 2] = z / l;
+      }
+    }
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+  }
   function geometry(m, info, split) {
     const n = m.numProp, nv = m.pos.length / n;
     const pos = new Float32Array(nv * 3);
@@ -1008,7 +1031,7 @@ self.onmessage = async e => {
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g = g.toNonIndexed();
-    g.computeVertexNormals();
+    creaseNormals(g, 30);
     if (split) {
       const p = g.attributes.position.array, uv = new Float32Array(p.length / 3 * 2);
       for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { uv[j] = p[i]; uv[j + 1] = p[i + 1]; }
@@ -1084,7 +1107,6 @@ self.onmessage = async e => {
     if (accSame) accMat.color.copy(caseMat.color);
     if (keySame) keyMat.color.copy(caseMat.color);
     if (textSame) textMat.color.copy(caseMat.color);
-    standMat.color.copy(caseMat.color).lerp(new THREE.Color(0xb0a8a8), 0.35);
     document.querySelectorAll(".sw.same span").forEach(s => s.style.setProperty("--c1", "#" + caseMat.color.getHexString()));
   };
   const pickCase = swatches($("caseCol"), CASE_COLORS, c => { caseMat.color.set(c); followCase(); }, $("caseName"));
@@ -1154,10 +1176,10 @@ self.onmessage = async e => {
       $("stl").textContent = "Export STL";
       if (e.data.error) { status.textContent = "Export failed: " + e.data.error; return; }
       const r = e.data.r;
-      download(stlBlob(["body", "keys", "buttons", "text", "stand"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
+      download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
     });
     exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
-      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, stand: state.stand, name: state.name,
+      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, name: state.name,
       nameStyle: state.nameStyle, font: state.font, quality: "fine", geomTexture: true}});
   });
 
