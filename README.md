@@ -1,8 +1,8 @@
 # iPhone 17 case builder
 
-Build your own iPhone 17 case in 3D, right in the browser: pick the corners, camera surround,
-back texture, buttons and Camera Control opening, put a name on the side (hollow, filled or
-raised), choose colours, and export an STL.
+Build your own iPhone 17 case in 3D, right in the browser. You start from a plain case and add
+what you want: corners, camera surround, back texture, buttons, Camera Control opening, a name on
+the side (hollow, filled or raised) and colours. Then save a photo render or export an STL.
 
 Open `index.html` (double-click works) or the GitHub Pages site. The case is generated live from
 Apple's iPhone 17 dimensional drawing with the [manifold-3d](https://github.com/elalish/manifold)
@@ -15,12 +15,18 @@ geometry engine, so every combination is a real, closed solid.
 | Corners and sides | Square · Curved · Rounded with flat, chamfered sides |
 | Camera surround | Square island · Pill window · Lenses only + separate flash hole |
 | Back | Weave · Twill · Smooth |
-| Buttons | Bold covers · Slim covers · Colour keys + dog-bone volume rocker |
+| Buttons | Slim covers · Bold covers · Colour keys + dog-bone volume rocker |
 | Camera Control | Rounded slot · Rectangle |
 | Name | Up to 16 characters on the volume side: hollow, filled or bump |
 
-Designs A–E are presets of these options. The address bar keeps the current design, so a copied
-link reopens it.
+The address bar keeps the current design, so a copied link reopens it.
+
+## Speed
+
+- The live view is built at preview detail, and every option one click away is built in the
+  background, so most clicks update at once.
+- Back textures are shaded in the live view and cut into the geometry only for the STL export.
+- **Photo render** renders a 2400 px studio shot with a soft floor shadow in well under a second.
 
 ## Editing
 

@@ -52,7 +52,7 @@
     const g = new THREE.Group();
     const band = new THREE.MeshPhysicalMaterial({metalness: 0.9, roughness: 0.28, clearcoat: 0.3, envMapIntensity: 0.9});
     const glass = new THREE.MeshPhysicalMaterial({roughness: 0.6, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.7, envMapIntensity: 0.15, side: THREE.DoubleSide});
-    const plate = new THREE.MeshPhysicalMaterial({roughness: 0.15, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 0.18});
+    const plate = new THREE.MeshPhysicalMaterial({roughness: 0.3, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.2, envMapIntensity: 0.1});
     const ringMetal = new THREE.MeshPhysicalMaterial({metalness: 1, roughness: 0.3, envMapIntensity: 0.45});
     const bezel = new THREE.MeshStandardMaterial({color: 0x0b0b0d, roughness: 0.35, metalness: 0.4});
     const lensMat = new THREE.MeshPhysicalMaterial({map: lensTex, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.2});

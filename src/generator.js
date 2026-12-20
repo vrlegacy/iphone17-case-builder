@@ -18,7 +18,7 @@ const CORNER_PTS = [[19.23, 0.0], [14.53, 0.02], [9.87, 0.48], [5.56, 2.26],
   [2.26, 5.56], [0.48, 9.87], [0.02, 14.53], [0.0, 19.23]];
 const USB_C = [35.72, 3.87, 13.0, 7.2];
 const SPK_SLOTS = [[13.9, 27.8], [43.6, 57.6]];
-const SEG = 96;
+let SEG = 96;                // circle segments; "draft" quality halves it for the live preview
 
 const CLR = 0.20, BACK = 1.20, LIP_IN = 1.30, LIP_UP = 1.00, CAM_RISE = 0.55, POCKET_SKIN = 1.30;
 const SIDE_EDGE = 0.30, CHAMFER = 0.80, TWILL_D = 0.20;
@@ -152,7 +152,9 @@ function freeCache() {
 
 export function build(opt, fonts) {
   const t0 = performance.now();
-  const key = JSON.stringify([opt.shell, opt.camera, opt.back, opt.buttons, opt.cc]);
+  SEG = opt.quality === "draft" ? 48 : 96;
+  // the back texture is real geometry only when asked (STL export); the preview shades it instead
+  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, SEG]);
   if (cache.key !== key) {
     freeCache();
     bin = [];
@@ -203,14 +205,14 @@ export function build(opt, fonts) {
 function buildBase(opt) {
   const P = Object.assign({}, OPTIONS.shell[opt.shell], OPTIONS.camera[opt.camera],
     OPTIONS.buttons[opt.buttons]);
-  const tex = OPTIONS.back[opt.back];
+  const tex = opt.geomTexture ? OPTIONS.back[opt.back] : null;
   const {WALL, CAM_WIN, WIN_R, FRAME_W} = P;
 
   const phone = phoneOutline();
   const cavity2d = off(phone, CLR, "Round", SEG);
   const x0 = -CLR - WALL, x1 = PW + CLR + WALL, y0 = -CLR - WALL, y1 = PL + CLR + WALL;
   const zBack = -CLR - BACK, zFront = PT + CLR, zTop = zFront + LIP_UP;
-  const prof = shellProfile(opt.shell, CLR + WALL, zBack, zTop);
+  const prof = shellProfile(opt.shell, CLR + WALL, zBack, zTop, SEG < 96 ? 12 : 24);
   let outer2d, back2d, body;
   if (prof) {
     outer2d = off(phone, CLR + WALL, "Round", SEG);

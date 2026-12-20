@@ -48,6 +48,10 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 .actions button{flex:1}
 #stats{font-size:13px;color:var(--mute)}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;max-width:min(92vw,1100px)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog img{display:block;max-width:100%;max-height:76vh;border-radius:8px;margin:0 auto 12px}
+button:disabled{opacity:.6;cursor:progress}
 </style>
 </head>
 <body>
@@ -63,7 +67,6 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
     <div id="hint">Drag to rotate · scroll to zoom toward the pointer · right-drag to pan</div>
   </div>
   <aside>
-    <section><h2>Start from a design</h2><div id="presets" class="row"></div><p class="note" id="presetNote" style="margin-top:8px"></p></section>
     <div class="group"><h3>Shape</h3><div id="opts"></div></div>
     <div class="group">
       <h3>Name on the side</h3>
@@ -85,9 +88,13 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
     <div class="group">
       <h3>Show and export</h3>
       <div class="row"><button id="caseVis" aria-pressed="true">Case</button><button id="spin" aria-pressed="false">Auto-rotate</button></div>
-      <div class="actions"><button id="stl">Export STL</button><button id="link">Copy link to this design</button></div>
+      <div class="actions"><button id="photo">Photo render</button><button id="stl">Export STL</button><button id="link">Copy link</button><button id="reset">Start over</button></div>
       <div id="stats"></div>
     </div>
+    <dialog id="photoDlg" aria-label="Photo render">
+      <img id="photoImg" alt="Photo render of your case">
+      <div class="actions"><button id="photoSave">Save PNG</button><button id="photoClose">Close</button></div>
+    </dialog>
     <p class="note">Phone colors are close approximations of Apple's finishes. The phone is for preview only and is not part of the export.</p>
   </aside>
 </div>
@@ -113,7 +120,7 @@ const CORNER_PTS = [[19.23, 0.0], [14.53, 0.02], [9.87, 0.48], [5.56, 2.26],
   [2.26, 5.56], [0.48, 9.87], [0.02, 14.53], [0.0, 19.23]];
 const USB_C = [35.72, 3.87, 13.0, 7.2];
 const SPK_SLOTS = [[13.9, 27.8], [43.6, 57.6]];
-const SEG = 96;
+let SEG = 96;                // circle segments; "draft" quality halves it for the live preview
 
 const CLR = 0.20, BACK = 1.20, LIP_IN = 1.30, LIP_UP = 1.00, CAM_RISE = 0.55, POCKET_SKIN = 1.30;
 const SIDE_EDGE = 0.30, CHAMFER = 0.80, TWILL_D = 0.20;
@@ -247,7 +254,9 @@ function freeCache() {
 
 export function build(opt, fonts) {
   const t0 = performance.now();
-  const key = JSON.stringify([opt.shell, opt.camera, opt.back, opt.buttons, opt.cc]);
+  SEG = opt.quality === "draft" ? 48 : 96;
+  // the back texture is real geometry only when asked (STL export); the preview shades it instead
+  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, SEG]);
   if (cache.key !== key) {
     freeCache();
     bin = [];
@@ -298,14 +307,14 @@ export function build(opt, fonts) {
 function buildBase(opt) {
   const P = Object.assign({}, OPTIONS.shell[opt.shell], OPTIONS.camera[opt.camera],
     OPTIONS.buttons[opt.buttons]);
-  const tex = OPTIONS.back[opt.back];
+  const tex = opt.geomTexture ? OPTIONS.back[opt.back] : null;
   const {WALL, CAM_WIN, WIN_R, FRAME_W} = P;
 
   const phone = phoneOutline();
   const cavity2d = off(phone, CLR, "Round", SEG);
   const x0 = -CLR - WALL, x1 = PW + CLR + WALL, y0 = -CLR - WALL, y1 = PL + CLR + WALL;
   const zBack = -CLR - BACK, zFront = PT + CLR, zTop = zFront + LIP_UP;
-  const prof = shellProfile(opt.shell, CLR + WALL, zBack, zTop);
+  const prof = shellProfile(opt.shell, CLR + WALL, zBack, zTop, SEG < 96 ? 12 : 24);
   let outer2d, back2d, body;
   if (prof) {
     outer2d = off(phone, CLR + WALL, "Round", SEG);
@@ -466,23 +475,11 @@ function buildBase(opt) {
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 <script>
 {
-  const PRESETS = {
-    A: {label: "Design A", note: "Square corners, pill window over lenses and flash, diagonal twill back.",
-      o: {shell: "box", camera: "pill", back: "twill", buttons: "slim", cc: "slot"}},
-    B: {label: "Design B", note: "Square corners, square camera island, woven back.",
-      o: {shell: "box", camera: "island", back: "weave", buttons: "bold", cc: "slot"}},
-    C: {label: "Design C", note: "Curved corners and sides, square camera island, woven back.",
-      o: {shell: "pillow", camera: "island", back: "weave", buttons: "bold", cc: "slot"}},
-    D: {label: "Design D", note: "Square corners, lip around the lenses only, separate flash hole, woven back.",
-      o: {shell: "box", camera: "lenses", back: "weave", buttons: "bold", cc: "slot"}},
-    E: {label: "Design E", note: "Smooth, rounded corners, flat chamfered sides, coloured keys, dog-bone volume rocker.",
-      o: {shell: "chamfer", camera: "island", back: "smooth", buttons: "keys", cc: "rect"}}
-  };
   const GROUPS = [
     ["shell", "Corners and sides", [["box", "Square"], ["pillow", "Curved"], ["chamfer", "Rounded, flat sides"]]],
-    ["camera", "Camera surround", [["island", "Square island"], ["pill", "Pill window"], ["lenses", "Lenses only + flash hole"]]],
-    ["back", "Back", [["weave", "Weave"], ["twill", "Twill"], ["smooth", "Smooth"]]],
-    ["buttons", "Buttons", [["bold", "Bold covers"], ["slim", "Slim covers"], ["keys", "Colour keys + rocker"]]],
+    ["camera", "Camera surround", [["pill", "Pill window"], ["island", "Square island"], ["lenses", "Lenses only + flash hole"]]],
+    ["back", "Back", [["smooth", "Smooth"], ["weave", "Weave"], ["twill", "Twill"]]],
+    ["buttons", "Buttons", [["slim", "Slim covers"], ["bold", "Bold covers"], ["keys", "Colour keys + rocker"]]],
     ["cc", "Camera Control opening", [["slot", "Rounded slot"], ["rect", "Rectangle"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
@@ -520,7 +517,9 @@ function buildBase(opt) {
   const canvas = $("c");
 
   // ---------- state ----------
-  const state = Object.assign({}, PRESETS.B.o, {name: "", nameStyle: "hollow", font: "sans", preset: "B"});
+  // a plain case to start from: nothing added until you choose it
+  const PLAIN = {shell: "box", camera: "pill", back: "smooth", buttons: "slim", cc: "slot"};
+  const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
     const s = (h.get("s") || "").split(",");
@@ -528,7 +527,6 @@ function buildBase(opt) {
     if (h.has("n")) state.name = h.get("n").slice(0, 16);
     if (NAME_STYLES.some(([v]) => v === h.get("t"))) state.nameStyle = h.get("t");
     if (FONTS_UI.some(([v]) => v === h.get("f"))) state.font = h.get("f");
-    state.preset = matchPreset();
   }
   function writeHash() {
     const h = new URLSearchParams();
@@ -536,13 +534,14 @@ function buildBase(opt) {
     if (state.name) { h.set("n", state.name); h.set("t", state.nameStyle); h.set("f", state.font); }
     history.replaceState(null, "", "#" + h.toString());
   }
-  const matchPreset = () => Object.keys(PRESETS).find(p => GROUPS.every(([k]) => PRESETS[p].o[k] === state[k])) || null;
 
   // ---------- renderer ----------
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
@@ -553,6 +552,12 @@ function buildBase(opt) {
   controls.enableZoom = false;
   scene.add(new THREE.HemisphereLight(0xdde4ff, 0x202024, 0.15));
   const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(160, 220, 260); scene.add(key);
+  key.castShadow = true;
+  Object.assign(key.shadow.camera, {left: -110, right: 110, top: 110, bottom: -110, near: 50, far: 800});
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.25;
+  key.shadow.radius = 3;
   const rim = new THREE.DirectionalLight(0xffd6de, 0.5); rim.position.set(-260, -80, -200); scene.add(rim);
 
   const group = new THREE.Group();
@@ -564,8 +569,53 @@ function buildBase(opt) {
   const caseGroup = new THREE.Group();
   centered.add(caseGroup);
 
-  const tpu = c => new THREE.MeshStandardMaterial({color: c, roughness: 0.78, metalness: 0, envMapIntensity: 0.12, side: THREE.DoubleSide});
+  const tpu = c => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.72, metalness: 0, envMapIntensity: 0.16,
+    sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0x6a6a70), side: THREE.DoubleSide});
   const caseMat = tpu("#121214"), accMat = tpu("#121214"), keyMat = tpu("#ff5a1f"), textMat = tpu("#121214");
+  const backMat = tpu("#121214");
+
+  // Back textures are shaded with a normal map in the live view (instant); the STL export
+  // cuts them into the geometry. Same pitch, width and angles as the export.
+  const TEXTURES = {twill: {angles: [-45], pitch: 1.30, w: 0.55}, weave: {angles: [45, -45], pitch: 1.10, w: 0.40}};
+  const texCache = {};
+  function normalTex(def) {
+    const N = 256, tile = def.pitch * Math.SQRT2, mm = tile / N, edge = 0.05;
+    const h = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let v = 1;
+      for (const a of def.angles) {
+        const u = ((x * mm) + (a > 0 ? 1 : -1) * (y * mm)) / Math.SQRT2;
+        const f = ((u % def.pitch) + def.pitch) % def.pitch;
+        const out = Math.abs(f - def.w / 2) - def.w / 2;
+        const groove = 1 - Math.min(Math.max((out + edge) / (2 * edge), 0), 1);
+        v = Math.min(v, 1 - groove);
+      }
+      h[y * N + x] = v * 0.2;
+    }
+    const c = document.createElement("canvas"); c.width = c.height = N;
+    const ctx = c.getContext("2d"), img = ctx.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const H = (i, j) => h[((j + N) % N) * N + ((i + N) % N)];
+      const dx = (H(x + 1, y) - H(x - 1, y)) / (2 * mm), dy = (H(x, y + 1) - H(x, y - 1)) / (2 * mm);
+      const l = Math.hypot(dx, dy, 1), k = 4 * (y * N + x);
+      img.data[k] = (-dx / l * 0.5 + 0.5) * 255;
+      img.data[k + 1] = (-dy / l * 0.5 + 0.5) * 255;
+      img.data[k + 2] = (1 / l * 0.5 + 0.5) * 255;
+      img.data[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1 / tile, 1 / tile);
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  }
+  function setBack() {
+    const def = TEXTURES[state.back];
+    backMat.normalMap = def ? (texCache[state.back] = texCache[state.back] || normalTex(def)) : null;
+    backMat.normalScale.set(0.9, 0.9);
+    backMat.needsUpdate = true;
+  }
   let accSame = true, keySame = false, textSame = true;
 
   let R = 330, anim = null;
@@ -649,7 +699,7 @@ function buildBase(opt) {
     const g = new THREE.Group();
     const band = new THREE.MeshPhysicalMaterial({metalness: 0.9, roughness: 0.28, clearcoat: 0.3, envMapIntensity: 0.9});
     const glass = new THREE.MeshPhysicalMaterial({roughness: 0.6, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.7, envMapIntensity: 0.15, side: THREE.DoubleSide});
-    const plate = new THREE.MeshPhysicalMaterial({roughness: 0.15, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 0.18});
+    const plate = new THREE.MeshPhysicalMaterial({roughness: 0.3, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.2, envMapIntensity: 0.1});
     const ringMetal = new THREE.MeshPhysicalMaterial({metalness: 1, roughness: 0.3, envMapIntensity: 0.45});
     const bezel = new THREE.MeshStandardMaterial({color: 0x0b0b0d, roughness: 0.35, metalness: 0.4});
     const lensMat = new THREE.MeshPhysicalMaterial({map: lensTex, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.2});
@@ -747,44 +797,122 @@ self.onmessage = async e => {
     self.postMessage({id, error: String((err && err.message) || err)});
   }
 };`;
-  let worker = null, busy = false, pending = null, fontsSent = false, lastMeshes = null;
-  try {
-    const src = $("gen-src").textContent + WORKER_BOOT;
-    worker = new Worker(URL.createObjectURL(new Blob([src], {type: "text/javascript"})), {type: "module"});
-    worker.onmessage = onBuilt;
-    worker.onerror = () => { status.textContent = "Couldn't start the 3D engine. Check your internet connection and reload."; };
-  } catch (e) {
-    status.textContent = "This browser can't run the case builder.";
+  let worker = null, busy = false, pending = null, slowTimer = 0;
+  const workerURL = URL.createObjectURL(new Blob([$("gen-src").textContent + WORKER_BOOT], {type: "text/javascript"}));
+  function makeWorker(onmessage) {
+    const w = new Worker(workerURL, {type: "module"});
+    w.onmessage = onmessage;
+    w.onerror = () => { status.textContent = "Couldn't start the 3D engine. Check your internet connection and reload."; };
+    return w;
+  }
+  try { worker = makeWorker(onBuilt); } catch (e) { status.textContent = "This browser can't run the case builder."; }
+  // Every result is kept, and the options one click away are built in the background,
+  // so most clicks swap in a finished case at once.
+  const built = new Map();
+  const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc,
+    name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.name, o.name ? o.nameStyle : "", o.name ? o.font : ""]);
+  let shownKey = null;
+  function remember(k, r) {
+    if (built.has(k)) return;
+    const geos = {body: geometry(r.body, r.info, true)};
+    for (const part of ["keys", "buttons", "text"]) if (r[part]) geos[part] = geometry(r[part]);
+    built.set(k, {geos, ms: r.info.ms, volume: r.body.volume});
+    while (built.size > 30) {
+      const old = [...built.keys()].find(x => x !== shownKey);
+      Object.values(built.get(old).geos).forEach(g => g.dispose());
+      built.delete(old);
+    }
+  }
+  function show(k, instant) {
+    const e = built.get(k);
+    built.delete(k); built.set(k, e);   // most recently used last
+    shownKey = k;
+    for (const c of [...caseGroup.children]) caseGroup.remove(c);
+    const add = (g, m) => { const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; caseGroup.add(mesh); };
+    add(e.geos.body, [caseMat, accMat, backMat]);
+    if (e.geos.keys) add(e.geos.keys, keyMat);
+    if (e.geos.buttons) add(e.geos.buttons, accMat);
+    if (e.geos.text) add(e.geos.text, textMat);
+    $("stats").textContent = (instant ? "Updated instantly" : `Updated in ${e.ms} ms`) + ` · about ${(e.volume / 1000).toFixed(1)} cm³ of material`;
+    status.textContent = "";
+  }
+  function post(w, k, opt) {
+    w.postMessage(w.fontsSent ? {id: k, opt} : {id: k, opt, fonts: FONTS});
+    w.fontsSent = true;
   }
   function requestBuild() {
-    pending = {shell: state.shell, camera: state.camera, back: state.back, buttons: state.buttons, cc: state.cc,
-      name: state.name, nameStyle: state.nameStyle, font: state.font};
+    const opt = optOf(state), k = keyOf(opt);
+    if (built.has(k)) { show(k, true); pending = null; prefetch(); return; }
+    pending = {k, opt};
     pump();
   }
   function pump() {
     if (busy || !pending || !worker) return;
     busy = true;
-    const opt = pending; pending = null;
-    status.textContent = state.back === "smooth" ? "Building…" : "Building… textured backs take a few seconds";
-    worker.postMessage(fontsSent ? {id: 1, opt} : {id: 1, opt, fonts: FONTS});
-    fontsSent = true;
+    const {k, opt} = pending; pending = null;
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => { if (busy) status.textContent = "Building…"; }, 250);
+    post(worker, k, opt);
+  }
+  function onBuilt(e) {
+    busy = false;
+    clearTimeout(slowTimer);
+    if (e.data.error) {
+      status.textContent = "Build failed: " + e.data.error;
+    } else {
+      remember(e.data.id, e.data.r);
+      if (!pending && e.data.id === keyOf(optOf(state))) show(e.data.id, false);
+    }
+    if (pending && built.has(pending.k)) { const k = pending.k; pending = null; show(k, true); }
+    pump();
+    prefetch();
+  }
+  // background builds of every option one click away from the current case
+  let prefetcher = null, preBusy = false;
+  function prefetch() {
+    if (preBusy || busy) return;
+    if (!prefetcher) {
+      try {
+        prefetcher = makeWorker(e => {
+          preBusy = false;
+          if (!e.data.error) remember(e.data.id, e.data.r);
+          if (pending && built.has(pending.k)) { const k = pending.k; pending = null; show(k, true); }
+          prefetch();
+        });
+      } catch (err) { return; }
+    }
+    for (const [k, , opts] of GROUPS) {
+      if (k === "back") continue;
+      for (const [v] of opts) {
+        const opt = optOf(Object.assign({}, state, {[k]: v})), key = keyOf(opt);
+        if (built.has(key) || (pending && pending.k === key)) continue;
+        preBusy = true;
+        post(prefetcher, key, opt);
+        return;
+      }
+    }
   }
   function geometry(m, info, split) {
     const n = m.numProp, nv = m.pos.length / n;
     const pos = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) { pos[3 * i] = m.pos[n * i]; pos[3 * i + 1] = m.pos[n * i + 1]; pos[3 * i + 2] = m.pos[n * i + 2]; }
-    let idx = m.idx, na = 0;
+    let idx = m.idx, counts = null;
     if (split) {
-      // camera frame (below the back) and button covers (outside the side walls) get the accent colour
-      const a = [], b = [];
+      // camera frame (below the back) and button covers (outside the side walls) get the accent colour;
+      // the flat outside of the back gets the woven / twill shading
+      const plain = [], acc = [], back = [];
       for (let t = 0; t < idx.length; t += 3) {
         const i0 = idx[t] * 3, i1 = idx[t + 1] * 3, i2 = idx[t + 2] * 3;
         const cx = (pos[i0] + pos[i1] + pos[i2]) / 3, cz = (pos[i0 + 2] + pos[i1 + 2] + pos[i2 + 2]) / 3;
-        const acc = cz < info.zBack - 0.02 || cx < info.x0 - 0.02 || cx > info.x1 + 0.02;
-        (acc ? a : b).push(idx[t], idx[t + 1], idx[t + 2]);
+        const ux = pos[i1] - pos[i0], uy = pos[i1 + 1] - pos[i0 + 1], vx = pos[i2] - pos[i0], vy = pos[i2 + 1] - pos[i0 + 1];
+        let list = plain;
+        if (cz < info.zBack - 0.02 || cx < info.x0 - 0.02 || cx > info.x1 + 0.02) list = acc;
+        else if (Math.abs(cz - info.zBack) < 0.02 && ux * vy - uy * vx < 0) list = back;
+        list.push(idx[t], idx[t + 1], idx[t + 2]);
       }
-      na = a.length / 3;
-      idx = Uint32Array.from(b.concat(a));
+      counts = [plain.length, acc.length, back.length];
+      idx = Uint32Array.from(plain.concat(acc, back));
     }
     let g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -792,42 +920,22 @@ self.onmessage = async e => {
     g = g.toNonIndexed();
     g.computeVertexNormals();
     if (split) {
-      const nb = idx.length - na * 3;
-      g.addGroup(0, nb, 0);
-      g.addGroup(nb, na * 3, 1);
+      const p = g.attributes.position.array, uv = new Float32Array(p.length / 3 * 2);
+      for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { uv[j] = p[i]; uv[j + 1] = p[i + 1]; }
+      g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      let start = 0;
+      counts.forEach((c, i) => { g.addGroup(start, c, i); start += c; });
     }
     return g;
   }
-  function onBuilt(e) {
-    busy = false;
-    if (e.data.error) {
-      status.textContent = "Build failed: " + e.data.error;
-    } else if (!pending) {
-      const r = e.data.r;
-      lastMeshes = r;
-      for (const c of [...caseGroup.children]) { caseGroup.remove(c); c.geometry.dispose(); }
-      caseGroup.add(new THREE.Mesh(geometry(r.body, r.info, true), [caseMat, accMat]));
-      if (r.keys) caseGroup.add(new THREE.Mesh(geometry(r.keys), keyMat));
-      if (r.buttons) caseGroup.add(new THREE.Mesh(geometry(r.buttons), accMat));
-      if (r.text) caseGroup.add(new THREE.Mesh(geometry(r.text), textMat));
-      const tris = ["body", "keys", "buttons", "text"].reduce((n, k) => n + (r[k] ? r[k].tris : 0), 0);
-      $("stats").textContent = `Built in ${(r.info.ms / 1000).toFixed(1)} s · ${tris.toLocaleString()} triangles · ${(r.body.volume / 1000).toFixed(1)} cm³ of material`;
-      status.textContent = "";
-    }
-    pump();
-  }
 
   // ---------- controls ----------
-  $("presets").innerHTML = Object.entries(PRESETS).map(([id, p]) => `<button data-p="${id}" aria-pressed="false">${p.label}</button>`).join("");
   $("opts").innerHTML = GROUPS.map(([k, title, opts]) => `<div style="margin-bottom:10px"><h2>${title}</h2><div class="row opt" data-k="${k}">${
     opts.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("")}</div></div>`).join("");
   $("nameStyle").innerHTML = NAME_STYLES.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("");
   $("nameFont").innerHTML = FONTS_UI.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("");
 
   function syncUI() {
-    state.preset = matchPreset();
-    document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === state.preset));
-    $("presetNote").textContent = state.preset ? PRESETS[state.preset].note : "Your own combination.";
     document.querySelectorAll("#opts .opt").forEach(row => row.querySelectorAll("button")
       .forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state[row.dataset.k])));
     document.querySelectorAll("#nameStyle button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.nameStyle));
@@ -842,15 +950,11 @@ self.onmessage = async e => {
     writeHash();
     if (rebuild) requestBuild();
   }
-  $("presets").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    Object.assign(state, PRESETS[b.dataset.p].o);
-    changed();
-  });
   $("opts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    state[b.closest(".opt").dataset.k] = b.dataset.v;
-    changed();
+    const k = b.closest(".opt").dataset.k;
+    state[k] = b.dataset.v;
+    if (k === "back") { setBack(); changed(false); } else changed();
   });
   $("nameStyle").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -886,6 +990,7 @@ self.onmessage = async e => {
     return pick;
   }
   const followCase = () => {
+    backMat.color.copy(caseMat.color);
     if (accSame) accMat.color.copy(caseMat.color);
     if (keySame) keyMat.color.copy(caseMat.color);
     if (textSame) textMat.color.copy(caseMat.color);
@@ -939,21 +1044,85 @@ self.onmessage = async e => {
     }
     return new Blob([buf], {type: "model/stl"});
   }
-  $("stl").addEventListener("click", () => {
-    if (!lastMeshes) return;
-    const parts = ["body", "keys", "buttons", "text"].map(k => lastMeshes[k]).filter(Boolean);
-    const slug = (state.preset ? "design-" + state.preset : "custom") + (state.name ? "-" + state.name.replace(/[^A-Za-z0-9]+/g, "-") : "");
+  function download(blob, name) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(stlBlob(parts));
-    a.download = `iphone17-case-${slug}.stl`.toLowerCase();
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  const fileSlug = () => "iphone17-case" + (state.name ? "-" + state.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() : "");
+  // the export is built again at full detail, with the back texture cut into the geometry
+  let exporter = null;
+  $("stl").addEventListener("click", () => {
+    if ($("stl").disabled) return;
+    $("stl").disabled = true;
+    $("stl").textContent = state.back === "smooth" ? "Preparing STL…" : "Preparing STL (cutting the texture)…";
+    exporter = exporter || makeWorker(e => {
+      $("stl").disabled = false;
+      $("stl").textContent = "Export STL";
+      if (e.data.error) { status.textContent = "Export failed: " + e.data.error; return; }
+      const r = e.data.r;
+      download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
+    });
+    exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
+      buttons: state.buttons, cc: state.cc, name: state.name, nameStyle: state.nameStyle, font: state.font,
+      quality: "fine", geomTexture: true}});
+  });
+
+  // ---------- photo render: a high-resolution studio shot, rendered at once ----------
+  const studio = (() => {
+    const c = document.createElement("canvas"); c.width = 16; c.height = 512;
+    const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, "#f3f3f1"); gr.addColorStop(0.62, "#e2e2e0"); gr.addColorStop(1, "#cfcfcd");
+    g.fillStyle = gr; g.fillRect(0, 0, 16, 512);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+  })();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({opacity: 0.32}));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  // soft light from straight above, only for the photo: gives a contact shadow under the case
+  const top = new THREE.DirectionalLight(0xffffff, 0.12);
+  top.position.set(0, 400, 60);
+  top.castShadow = true;
+  Object.assign(top.shadow.camera, {left: -120, right: 120, top: 120, bottom: -120, near: 100, far: 700});
+  top.shadow.mapSize.set(2048, 2048);
+  top.shadow.radius = 10;
+  top.shadow.bias = -0.0005;
+  let photoURL = null;
+  $("photo").addEventListener("click", () => {
+    const W = 2400, H = Math.round(W * Math.min(Math.max(canvas.clientHeight / canvas.clientWidth, 0.6), 1.4));
+    const box = new THREE.Box3().setFromObject(group);
+    floor.position.y = box.min.y - 0.3;
+    const withFloor = cam.position.y > floor.position.y + 5;
+    if (withFloor) { scene.add(floor); scene.add(top); key.castShadow = false; }
+    scene.background = studio;
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    cam.aspect = W / H; cam.updateProjectionMatrix();
+    renderer.render(scene, cam);
+    const url = canvas.toDataURL("image/png");   // read straight after rendering, before the buffer clears
+    scene.background = null;
+    scene.remove(floor); scene.remove(top);
+    key.castShadow = true;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    resize();
+    photoURL = url;
+    $("photoImg").src = url;
+    $("photoDlg").showModal();
+  });
+  $("photoSave").addEventListener("click", () => { if (photoURL) fetch(photoURL).then(r => r.blob()).then(b => download(b, fileSlug() + ".png")); });
+  $("photoClose").addEventListener("click", () => $("photoDlg").close());
+  $("reset").addEventListener("click", () => {
+    Object.assign(state, PLAIN, {name: ""});
+    setBack();
+    changed();
   });
   $("link").addEventListener("click", async () => {
     writeHash();
     try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Link copied"; }
     catch (e) { $("link").textContent = "Copy the address bar"; }
-    setTimeout(() => { $("link").textContent = "Copy link to this design"; }, 1800);
+    setTimeout(() => { $("link").textContent = "Copy link"; }, 1800);
   });
 
   // ---------- zoom toward the pointer ----------
@@ -1009,9 +1178,10 @@ self.onmessage = async e => {
   canvas.addEventListener("pointercancel", lift);
 
   readHash();
+  setBack();
   changed();
   showPhone(1);
-  addEventListener("hashchange", () => { readHash(); changed(); });
+  addEventListener("hashchange", () => { readHash(); setBack(); changed(); });
   renderer.setAnimationLoop(now => {
     if (anim) anim(now);
     controls.update();
