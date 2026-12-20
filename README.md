@@ -1,6 +1,6 @@
 # iPhone 17 case builder
 
-Build your own iPhone 17 case in 3D, right in the browser. You start from a plain case and add
+Build your own iPhone 17 case in 3D, right in the browser. It opens on the design from the reference photos and you change
 what you want: corners, camera surround, back texture, buttons, Camera Control opening, a name on
 the side (hollow (engraved 0.9 mm), filled or raised) and colours. Then save a photo render or export an STL.
 
@@ -12,13 +12,15 @@ geometry engine, so every combination is a real, closed solid.
 
 | Group | Choices |
 | --- | --- |
-| Corners and sides | Square · Curved · Rounded with flat, chamfered sides |
+| Corners and sides | Soft rounded edges (default) · Square · Curved · Chamfered |
 | Camera surround | Square island · Pill window · Lenses only + separate flash hole |
 | Back | Weave · Twill · Smooth |
 | Buttons | Slim covers · Bold covers · Colour keys + dog-bone volume rocker |
-| Screen lip | Raised 1.5 mm (default) · Standard 1 mm · Extra 2 mm, with a soft inner chamfer |
+| Screen lip | Thick 2.4 mm (default) · 2.2 · 1.7 · 1.2 mm above the glass, soft inner chamfer, earpiece notch |
+| Back thickness | Thick 2.2 mm (default) · Slim 1.4 mm behind the phone |
+| Bottom openings | Pill grilles + square USB-C (default) · Long slots |
 | Drop protection | None · Corner bumpers (1.2 mm cushions on all four corners) |
-| Camera Control | Rounded slot · Rectangle |
+| Camera Control | Open rectangle with straight walls (default) · Rounded slot · Chamfered rectangle |
 | Name | Up to 16 characters on the volume side: hollow, filled or bump |
 
 The address bar keeps the current design, so a copied link reopens it.

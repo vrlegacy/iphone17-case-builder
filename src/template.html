@@ -110,13 +110,15 @@ button:disabled{opacity:.6;cursor:progress}
 <script>
 {
   const GROUPS = [
-    ["shell", "Corners and sides", [["box", "Square"], ["pillow", "Curved"], ["chamfer", "Rounded, flat sides"]]],
+    ["shell", "Corners and sides", [["soft", "Soft rounded edges"], ["box", "Square"], ["pillow", "Curved"], ["chamfer", "Chamfered"]]],
     ["camera", "Camera surround", [["pill", "Pill window"], ["island", "Square island"], ["lenses", "Lenses only + flash hole"]]],
     ["back", "Back", [["smooth", "Smooth"], ["weave", "Weave"], ["twill", "Twill"]]],
     ["buttons", "Buttons", [["slim", "Slim covers"], ["bold", "Bold covers"], ["keys", "Colour keys + rocker"]]],
-    ["cc", "Camera Control opening", [["slot", "Rounded slot"], ["rect", "Rectangle"]]],
-    ["lip", "Screen lip", [["raised", "Raised 1.5 mm"], ["standard", "Standard 1 mm"], ["max", "Extra 2 mm"]]],
-    ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]]
+    ["cc", "Camera Control opening", [["open", "Open rectangle"], ["slot", "Rounded slot"], ["rect", "Chamfered rectangle"]]],
+    ["lip", "Screen lip", [["thick", "Thick 2.4 mm"], ["max", "Extra 2.2 mm"], ["raised", "Raised 1.7 mm"], ["standard", "Standard 1.2 mm"]]],
+    ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]],
+    ["ports", "Bottom openings", [["pills", "Pill grilles + square USB-C"], ["slots", "Long slots"]]],
+    ["depth", "Back thickness", [["thick", "Thick 2.2 mm"], ["slim", "Slim 1.4 mm"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
   const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
@@ -154,7 +156,8 @@ button:disabled{opacity:.6;cursor:progress}
 
   // ---------- state ----------
   // a plain case to start from: nothing added until you choose it
-  const PLAIN = {shell: "box", camera: "pill", back: "smooth", buttons: "slim", cc: "slot", lip: "raised", bumpers: "none"};
+  const PLAIN = {shell: "soft", camera: "lenses", back: "smooth", buttons: "keys", cc: "open", lip: "thick", bumpers: "none",
+    ports: "pills", depth: "thick"};
   const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -325,8 +328,8 @@ self.onmessage = async e => {
   // so most clicks swap in a finished case at once.
   const built = new Map();
   const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc, lip: o.lip,
-    bumpers: o.bumpers, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
-  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.name,
+    bumpers: o.bumpers, ports: o.ports, depth: o.depth, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.ports, o.depth, o.name,
     o.name ? o.nameStyle : "", o.name ? o.font : ""]);
   let shownKey = null;
   function remember(k, r) {
@@ -583,7 +586,7 @@ self.onmessage = async e => {
       download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
     });
     exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
-      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, name: state.name,
+      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, ports: state.ports, depth: state.depth, name: state.name,
       nameStyle: state.nameStyle, font: state.font, quality: "fine", geomTexture: true}});
   });
 

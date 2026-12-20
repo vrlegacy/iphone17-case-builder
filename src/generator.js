@@ -20,13 +20,13 @@ const USB_C = [35.72, 3.87, 13.0, 7.2];
 const SPK_SLOTS = [[13.9, 27.8], [43.6, 57.6]];
 let SEG = 96;                // circle segments; "draft" quality halves it for the live preview
 
-const CLR = 0.20, BACK = 1.20, LIP_IN = 1.30, CAM_RISE = 0.55, POCKET_SKIN = 1.30;
+const CLR = 0.20, LIP_IN = 1.30, CAM_RISE = 0.55, POCKET_SKIN = 1.30;
 const SIDE_EDGE = 0.30, CHAMFER = 0.80, TWILL_D = 0.20;
 export const LABEL = {y0: 84, y1: 126, z0: BTN_Z - 2.6, z1: BTN_Z + 2.6, cap: 3.2, engrave: 0.45, hollow: 0.9, bump: 0.5};
 
-// Option values -> parameters (the five presets reproduce Designs A-E exactly).
+// Option values -> parameters.
 export const OPTIONS = {
-  shell: {box: {WALL: 1.60}, pillow: {WALL: 1.85}, chamfer: {WALL: 1.60}},
+  shell: {soft: {WALL: 1.70}, box: {WALL: 1.60}, pillow: {WALL: 1.85}, chamfer: {WALL: 1.60}},
   camera: {
     pill: {CAM_WIN: [0.30, 35.0, 0.50, 44.50], WIN_R: 13.4, FRAME_W: 2.20},
     island: {CAM_WIN: [0.30, 36.0, 0.50, 45.50], WIN_R: 7.0, FRAME_W: 2.60},
@@ -39,7 +39,9 @@ export const OPTIONS = {
   },
   buttons: {slim: {PAD_PROUD: 0.60}, bold: {PAD_PROUD: 0.80}, keys: {}},
   // screen lip: how far the front edge stands above the display
-  lip: {standard: {LIP_UP: 1.0}, raised: {LIP_UP: 1.5}, max: {LIP_UP: 2.0}},
+  lip: {thick: {LIP_UP: 2.2}, standard: {LIP_UP: 1.0}, raised: {LIP_UP: 1.5}, max: {LIP_UP: 2.0}},
+  // material behind the phone (plus 0.2 mm clearance)
+  depth: {thick: {BACK: 2.0}, slim: {BACK: 1.2}},
   // drop protection: raised cushions on the four corners
   bumpers: {none: {BUMP: 0}, corners: {BUMP: 1.2}}
 };
@@ -115,6 +117,16 @@ function shellProfile(shell, o, zBack, zTop, steps = 24) {
     }
     return prof;
   }
+  if (shell === "soft") {
+    // flat sides with a rounded front edge (r 1.6) and back edge (r 1.2), as in the reference photos
+    const rb = 1.2, rf = 1.6, n = Math.max(4, Math.round(steps / 3)), prof = [];
+    for (let i = 0; i <= n; i++) {
+      const th = i / n * Math.PI / 2;
+      prof.push([zBack + rb * (1 - Math.cos(th)), o - rb + rb * Math.sin(th)]);
+      prof.push([zTop - rf * (1 - Math.cos(th)), o - rf + rf * Math.sin(th)]);
+    }
+    return prof;
+  }
   if (shell === "chamfer")
     return [[zBack, o - CHAMFER], [zBack + CHAMFER, o], [zTop - CHAMFER * 0.75, o], [zTop, o - CHAMFER * 0.75]];
   return null;
@@ -158,7 +170,7 @@ export function build(opt, fonts) {
   const t0 = performance.now();
   SEG = opt.quality === "draft" ? 48 : 96;
   // the back texture is real geometry only when asked (STL export); the preview shades it instead
-  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, SEG]);
+  const key = JSON.stringify([opt.shell, opt.camera, opt.geomTexture ? opt.back : "none", opt.buttons, opt.cc, opt.lip, opt.bumpers, opt.ports, opt.depth, SEG]);
   if (cache.key !== key) {
     freeCache();
     bin = [];
@@ -212,14 +224,14 @@ export function build(opt, fonts) {
 function buildBase(opt) {
   const P = Object.assign({}, OPTIONS.shell[opt.shell], OPTIONS.camera[opt.camera],
     OPTIONS.buttons[opt.buttons], OPTIONS.lip[opt.lip] || OPTIONS.lip.raised,
-    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none);
+    OPTIONS.bumpers[opt.bumpers] || OPTIONS.bumpers.none, OPTIONS.depth[opt.depth] || OPTIONS.depth.slim);
   const tex = opt.geomTexture ? OPTIONS.back[opt.back] : null;
   const {WALL, CAM_WIN, WIN_R, FRAME_W} = P;
 
   const phone = phoneOutline();
   const cavity2d = off(phone, CLR, "Round", SEG);
   const x0 = -CLR - WALL, x1 = PW + CLR + WALL, y0 = -CLR - WALL, y1 = PL + CLR + WALL;
-  const zBack = -CLR - BACK, zFront = PT + CLR, zTop = zFront + P.LIP_UP;
+  const zBack = -CLR - P.BACK, zFront = PT + CLR, zTop = zFront + P.LIP_UP;
   const prof = shellProfile(opt.shell, CLR + WALL, zBack, zTop, SEG < 96 ? 12 : 24);
   let outer2d, back2d, body;
   if (prof) {
@@ -255,6 +267,8 @@ function buildBase(opt) {
   const lipOpen = off(phone, -LIP_IN, "Round", SEG);
   body = D(body, ext(lipOpen, zFront - 0.01, zTop + 1));
   body = D(body, hull([ext(lipOpen, zTop - 0.45, zTop - 0.44), ext(off(lipOpen, 0.45, "Round", SEG), zTop + 0.01, zTop + 0.02)]));
+  // earpiece notch at the top centre of the lip
+  body = D(body, ext(rrect(PW / 2 - 7.5, LIP_IN - 1.1, PW / 2 + 7.5, LIP_IN + 3, 0.8), zFront - 0.01, zTop + 1));
 
   // camera window + raised frame (camera is top-RIGHT seen from the screen)
   const camX = xb => PW - xb;
@@ -334,9 +348,10 @@ function buildBase(opt) {
     // engraved + and - marks, and action / side keys with a coloured insert in a collar.
     const KEY_W = 3.1, GAP = 0.25, PROUD = 0.80, EDGE_R = 0.40;
     const [vp, vm] = [LEFT_BTNS[1], LEFT_BTNS[2]];
-    const waist = rrect(vp[0] + 2, BTN_Z - 0.6, vm[0] - 2, BTN_Z + 0.6, 0.2);
-    const rocker2d = off(off(T(CS.union([slot2d(vp[0], BTN_Z, vp[1] + 0.6, KEY_W),
-      slot2d(vm[0], BTN_Z, vm[1] + 0.6, KEY_W), waist])), 1.5, "Round", SEG), -1.5, "Round", SEG);
+    const ROCKER_W = 4.0;
+    const waist = rrect(vp[0] + 2, BTN_Z - 0.75, vm[0] - 2, BTN_Z + 0.75, 0.2);
+    const rocker2d = off(off(T(CS.union([slot2d(vp[0], BTN_Z, vp[1] + 0.6, ROCKER_W),
+      slot2d(vm[0], BTN_Z, vm[1] + 0.6, ROCKER_W), waist])), 1.5, "Round", SEG), -1.5, "Round", SEG);
     const capParts = [], collarParts = [];
     const key = (side, shape, cap, marks) => {
       const {outer: ox, inner, s} = sideOf(side);
@@ -362,7 +377,7 @@ function buildBase(opt) {
       collarParts.push(k);
     };
     const bar = (yc, w, h) => rrect(yc - w / 2, BTN_Z - h / 2, yc + w / 2, BTN_Z + h / 2, 0.1);
-    const marks = T(CS.union([bar(vp[0], 1.8, 0.28), bar(vp[0], 0.28, 1.8), bar(vm[0], 1.8, 0.28)]));
+    const marks = T(CS.union([bar(vp[0], 1.8, 0.28), bar(vp[0], 0.28, 1.8), bar(vm[0], 0.28, 1.8)]));
     key("L", rocker2d, null, marks);
     for (const [side, [yc, len]] of [["L", LEFT_BTNS[0]], ["R", SIDE_BTN]]) {
       const shape = slot2d(yc, BTN_Z, len + 0.6, KEY_W);
@@ -374,7 +389,11 @@ function buildBase(opt) {
 
   // Camera Control: open, chamfered
   let ccIn, ccOut;
-  if (opt.cc === "rect") {
+  if (opt.cc === "open") {
+    // big open rectangle with straight walls: the whole control and the frame around it show
+    ccIn = rrect(CAM_CTRL[0] - 10.5, BTN_Z - 3.5, CAM_CTRL[0] + 10.5, BTN_Z + 3.5, 0.8);
+    ccOut = ccIn;
+  } else if (opt.cc === "rect") {
     ccIn = rrect(CAM_CTRL[0] - 12.5, BTN_Z - 2.8, CAM_CTRL[0] + 12.5, BTN_Z + 2.8, 1.0);
     ccOut = rrect(CAM_CTRL[0] - 13.4, BTN_Z - 3.7, CAM_CTRL[0] + 13.4, BTN_Z + 3.7, 1.6);
   } else {
@@ -384,8 +403,16 @@ function buildBase(opt) {
   body = D(body, sideCut(ccIn, PW - 1, PW + CLR + 0.3));
   body = D(body, hull([sideCut(ccIn, PW + CLR + 0.29, PW + CLR + 0.3), sideCut(ccOut, x1 - 0.01, x1 + 0.5)]));
 
-  // bottom: USB-C + speaker/mic slots
+  // bottom: USB-C + speaker/mic openings
   const [ux, uz, uw, uh] = USB_C;
+  if (opt.ports === "pills") {
+    // squarish USB-C opening and separate pill openings sized to the grilles (speaker 5 holes,
+    // mic 3 holes), all with straight walls; x is mirrored into the build frame
+    body = D(body, bottomCut(rrect(ux - 6.85, uz - 3.55, ux + 6.85, uz + 3.55, 1.3), PL - 1, y1 + 1));
+    for (const [xc, len] of [[PW - 20.0, 12.4], [PW - 49.45, 7.6]])
+      body = D(body, bottomCut(slot2d(xc, BTN_Z, len, 2.8), PL - 1, y1 + 1));
+    return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1, y0, y1};
+  }
   const usbIn = slot2d(ux, uz, uw, uh), usbOut = slot2d(ux, uz, uw + 1.6, uh + 1.0);
   body = D(body, bottomCut(usbIn, PL - 1, PL + CLR + 0.3));
   body = D(body, hull([bottomCut(usbIn, PL + CLR + 0.29, PL + CLR + 0.3), bottomCut(usbOut, y1 - 0.01, y1 + 0.5)]));
