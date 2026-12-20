@@ -76,12 +76,12 @@ button:disabled{opacity:.6;cursor:progress}
       </div>
       <div><h2>Font</h2><div class="row opt" id="nameFont"></div></div>
       <div id="textColWrap"><h2>Name color</h2><div id="textCol" class="row"></div><div class="cur" id="textName"></div></div>
-      <p class="note">Runs along the volume side, reading from top to bottom.</p>
+      <p class="note">Runs along the volume side, reading from top to bottom. Hollow letters are engraved 0.9 mm deep.</p>
     </div>
     <div class="group">
       <h3>Colors</h3>
       <section><h2>Case</h2><div id="caseCol" class="row"></div><div class="cur" id="caseName"></div></section>
-      <section><h2>Camera frame and buttons</h2><div id="accCol" class="row"></div><div class="cur" id="accName"></div></section>
+      <section><h2>Camera frame, buttons and bumpers</h2><div id="accCol" class="row"></div><div class="cur" id="accName"></div></section>
       <section id="keyColWrap"><h2>Action and side key inserts</h2><div id="keyCol" class="row"></div><div class="cur" id="keyName"></div></section>
       <section><h2>iPhone 17 inside</h2><div id="phoneCol" class="row"></div><div class="cur" id="phoneName"></div></section>
     </div>
@@ -114,7 +114,9 @@ button:disabled{opacity:.6;cursor:progress}
     ["camera", "Camera surround", [["pill", "Pill window"], ["island", "Square island"], ["lenses", "Lenses only + flash hole"]]],
     ["back", "Back", [["smooth", "Smooth"], ["weave", "Weave"], ["twill", "Twill"]]],
     ["buttons", "Buttons", [["slim", "Slim covers"], ["bold", "Bold covers"], ["keys", "Colour keys + rocker"]]],
-    ["cc", "Camera Control opening", [["slot", "Rounded slot"], ["rect", "Rectangle"]]]
+    ["cc", "Camera Control opening", [["slot", "Rounded slot"], ["rect", "Rectangle"]]],
+    ["lip", "Screen lip", [["raised", "Raised 1.5 mm"], ["standard", "Standard 1 mm"], ["max", "Extra 2 mm"]]],
+    ["bumpers", "Drop protection", [["none", "None"], ["corners", "Corner bumpers"]]]
   ];
   const NAME_STYLES = [["hollow", "Hollow"], ["filled", "Filled"], ["bump", "Bump"]];
   const FONTS_UI = [["sans", "Sans bold"], ["mono", "Mono bold"]];
@@ -152,12 +154,12 @@ button:disabled{opacity:.6;cursor:progress}
 
   // ---------- state ----------
   // a plain case to start from: nothing added until you choose it
-  const PLAIN = {shell: "box", camera: "pill", back: "smooth", buttons: "slim", cc: "slot"};
+  const PLAIN = {shell: "box", camera: "pill", back: "smooth", buttons: "slim", cc: "slot", lip: "raised", bumpers: "none"};
   const state = Object.assign({}, PLAIN, {name: "", nameStyle: "hollow", font: "sans"});
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
     const s = (h.get("s") || "").split(",");
-    if (s.length === 5) GROUPS.forEach(([k, , opts], i) => { if (opts.some(([v]) => v === s[i])) state[k] = s[i]; });
+    GROUPS.forEach(([k, , opts], i) => { if (opts.some(([v]) => v === s[i])) state[k] = s[i]; });
     if (h.has("n")) state.name = h.get("n").slice(0, 16);
     if (NAME_STYLES.some(([v]) => v === h.get("t"))) state.nameStyle = h.get("t");
     if (FONTS_UI.some(([v]) => v === h.get("f"))) state.font = h.get("f");
@@ -322,9 +324,10 @@ self.onmessage = async e => {
   // Every result is kept, and the options one click away are built in the background,
   // so most clicks swap in a finished case at once.
   const built = new Map();
-  const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc,
-    name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
-  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.name, o.name ? o.nameStyle : "", o.name ? o.font : ""]);
+  const optOf = o => ({shell: o.shell, camera: o.camera, back: o.back, buttons: o.buttons, cc: o.cc, lip: o.lip,
+    bumpers: o.bumpers, name: o.name, nameStyle: o.nameStyle, font: o.font, quality: "draft"});
+  const keyOf = o => JSON.stringify([o.shell, o.camera, o.buttons, o.cc, o.lip, o.bumpers, o.name,
+    o.name ? o.nameStyle : "", o.name ? o.font : ""]);
   let shownKey = null;
   function remember(k, r) {
     if (built.has(k)) return;
@@ -419,8 +422,9 @@ self.onmessage = async e => {
         const i0 = idx[t] * 3, i1 = idx[t + 1] * 3, i2 = idx[t + 2] * 3;
         const cx = (pos[i0] + pos[i1] + pos[i2]) / 3, cz = (pos[i0 + 2] + pos[i1 + 2] + pos[i2 + 2]) / 3;
         const ux = pos[i1] - pos[i0], uy = pos[i1 + 1] - pos[i0 + 1], vx = pos[i2] - pos[i0], vy = pos[i2 + 1] - pos[i0 + 1];
+        const cy = (pos[i0 + 1] + pos[i1 + 1] + pos[i2 + 1]) / 3;
         let list = plain;
-        if (cz < info.zBack - 0.02 || cx < info.x0 - 0.02 || cx > info.x1 + 0.02) list = acc;
+        if (cz < info.zBack - 0.02 || cx < info.x0 - 0.02 || cx > info.x1 + 0.02 || cy < info.y0 - 0.02 || cy > info.y1 + 0.02) list = acc;
         else if (Math.abs(cz - info.zBack) < 0.02 && ux * vy - uy * vx < 0) list = back;
         list.push(idx[t], idx[t + 1], idx[t + 2]);
       }
@@ -579,8 +583,8 @@ self.onmessage = async e => {
       download(stlBlob(["body", "keys", "buttons", "text"].map(k => r[k]).filter(Boolean)), fileSlug() + ".stl");
     });
     exporter.postMessage({id: 2, fonts: FONTS, opt: {shell: state.shell, camera: state.camera, back: state.back,
-      buttons: state.buttons, cc: state.cc, name: state.name, nameStyle: state.nameStyle, font: state.font,
-      quality: "fine", geomTexture: true}});
+      buttons: state.buttons, cc: state.cc, lip: state.lip, bumpers: state.bumpers, name: state.name,
+      nameStyle: state.nameStyle, font: state.font, quality: "fine", geomTexture: true}});
   });
 
   // ---------- photo render: a high-resolution studio shot, rendered at once ----------
