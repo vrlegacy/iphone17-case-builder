@@ -79,7 +79,7 @@ input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);backgrou
       <h3>Colors</h3>
       <section><h2>Case</h2><div id="caseCol" class="row"></div><div class="cur" id="caseName"></div></section>
       <section><h2>Camera frame and buttons</h2><div id="accCol" class="row"></div><div class="cur" id="accName"></div></section>
-      <section id="keyColWrap"><h2>Action and side keys</h2><div id="keyCol" class="row"></div><div class="cur" id="keyName"></div></section>
+      <section id="keyColWrap"><h2>Action and side key inserts</h2><div id="keyCol" class="row"></div><div class="cur" id="keyName"></div></section>
       <section><h2>iPhone 17 inside</h2><div id="phoneCol" class="row"></div><div class="cur" id="phoneName"></div></section>
     </div>
     <div class="group">
@@ -256,7 +256,7 @@ self.onmessage = async e => {
     await ready;
     const r = build(opt, fonts);
     const tr = [];
-    for (const k of ["body", "keys", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
+    for (const k of ["body", "keys", "buttons", "text"]) if (r[k]) tr.push(r[k].pos.buffer, r[k].idx.buffer);
     self.postMessage({id, r}, tr);
   } catch (err) {
     self.postMessage({id, error: String((err && err.message) || err)});
@@ -323,8 +323,9 @@ self.onmessage = async e => {
       for (const c of [...caseGroup.children]) { caseGroup.remove(c); c.geometry.dispose(); }
       caseGroup.add(new THREE.Mesh(geometry(r.body, r.info, true), [caseMat, accMat]));
       if (r.keys) caseGroup.add(new THREE.Mesh(geometry(r.keys), keyMat));
+      if (r.buttons) caseGroup.add(new THREE.Mesh(geometry(r.buttons), accMat));
       if (r.text) caseGroup.add(new THREE.Mesh(geometry(r.text), textMat));
-      const tris = r.body.tris + (r.keys ? r.keys.tris : 0) + (r.text ? r.text.tris : 0);
+      const tris = ["body", "keys", "buttons", "text"].reduce((n, k) => n + (r[k] ? r[k].tris : 0), 0);
       $("stats").textContent = `Built in ${(r.info.ms / 1000).toFixed(1)} s · ${tris.toLocaleString()} triangles · ${(r.body.volume / 1000).toFixed(1)} cm³ of material`;
       status.textContent = "";
     }
@@ -455,7 +456,7 @@ self.onmessage = async e => {
   }
   $("stl").addEventListener("click", () => {
     if (!lastMeshes) return;
-    const parts = ["body", "keys", "text"].map(k => lastMeshes[k]).filter(Boolean);
+    const parts = ["body", "keys", "buttons", "text"].map(k => lastMeshes[k]).filter(Boolean);
     const slug = (state.preset ? "design-" + state.preset : "custom") + (state.name ? "-" + state.name.replace(/[^A-Za-z0-9]+/g, "-") : "");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(stlBlob(parts));

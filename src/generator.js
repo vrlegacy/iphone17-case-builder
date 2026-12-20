@@ -146,7 +146,7 @@ function textSection(text, font) {
 // ---------- the case ----------
 let cache = {key: null};
 function freeCache() {
-  for (const k of ["body", "keys", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
+  for (const k of ["body", "keys", "buttons", "phone", "outer2d"]) if (cache[k]) { try { cache[k].delete(); } catch (e) { /* freed */ } }
   cache = {key: null};
 }
 
@@ -158,13 +158,13 @@ export function build(opt, fonts) {
     bin = [];
     cache = buildBase(opt);
     cache.key = key;
-    const keep = new Set([cache.body, cache.keys, cache.phone, cache.outer2d]);
+    const keep = new Set([cache.body, cache.keys, cache.buttons, cache.phone, cache.outer2d]);
     for (const o of bin) if (!keep.has(o)) { try { o.delete(); } catch (e) { /* freed */ } }
   }
   bin = [];
   const {phone, prof, outer2d, zBack, zTop, x0, x1} = cache;
   let body = cache.body;
-  const keys = cache.keys;
+  const keys = cache.keys, buttons = cache.buttons;
 
   // name on the volume-side wall
   let text = null;
@@ -187,7 +187,7 @@ export function build(opt, fonts) {
   }
 
   const fin = m => m && T(T(m.mirror([1, 0, 0])).translate([PW, 0, 0]));
-  const out = {body: fin(body), keys: fin(keys), text: fin(text)};
+  const out = {body: fin(body), keys: fin(keys), buttons: fin(buttons), text: fin(text)};
   const meshes = {};
   for (const k in out) if (out[k] && !out[k].isEmpty()) {
     const mesh = out[k].getMesh();
@@ -273,7 +273,7 @@ function buildBase(opt) {
   }
 
   // buttons
-  let keys = null;
+  let keys = null, buttons = null;
   const REL_DEPTH = BTN_PROUD + 0.40;
   const sideOf = side => ({
     outer: side === "L" ? x0 : x1, inner: side === "L" ? -CLR : PW + CLR, s: side === "L" ? -1 : 1
@@ -297,35 +297,47 @@ function buildBase(opt) {
     const [bump, rel] = pad("R", ...SIDE_BTN);
     body = D(U(body, bump), rel);
   } else {
-    // one dog-bone volume rocker with + and - marks
-    const {outer} = sideOf("L");
-    const waist = rrect(LEFT_BTNS[1][0] + 4.5, BTN_Z - 0.8, LEFT_BTNS[2][0] - 4.5, BTN_Z + 0.8, 0.3);
-    let rocker = T(CS.union([slot2d(LEFT_BTNS[1][0], BTN_Z, LEFT_BTNS[1][1] + 1.0, 3.8),
-      slot2d(LEFT_BTNS[2][0], BTN_Z, LEFT_BTNS[2][1] + 1.0, 3.8), waist]));
-    rocker = off(off(rocker, 0.9, "Round", SEG), -0.9, "Round", SEG);
-    body = U(body, sideCut(rocker, outer + 0.01, outer - 0.4));
-    body = U(body, sideCut(off(rocker, -0.25, "Round", SEG), outer - 0.39, outer - 0.6));
-    const bar = (yc, w, h) => rrect(yc - w / 2, BTN_Z - h / 2, yc + w / 2, BTN_Z + h / 2, 0.1);
-    const marks = T(CS.union([bar(LEFT_BTNS[1][0], 1.9, 0.35), bar(LEFT_BTNS[1][0], 0.35, 1.9),
-      bar(LEFT_BTNS[2][0], 0.35, 1.9)]));
-    body = D(body, sideCut(marks, outer - 0.7, outer - 0.4));
-    body = D(D(body, relief("L", ...LEFT_BTNS[1])), relief("L", ...LEFT_BTNS[2]));
-    // separate coloured keys for the action button and the side button
-    const keyParts = [];
-    for (const [side, [yc, len]] of [["L", LEFT_BTNS[0]], ["R", SIDE_BTN]]) {
+    // Separate keys that sit in cut-outs with a thin gap all round and stand proud with
+    // rounded edges (measured from the reference photo): a dog-bone volume rocker with
+    // engraved + and - marks, and action / side keys with a coloured insert in a collar.
+    const KEY_W = 3.1, GAP = 0.25, PROUD = 0.80, EDGE_R = 0.40;
+    const [vp, vm] = [LEFT_BTNS[1], LEFT_BTNS[2]];
+    const waist = rrect(vp[0] + 2, BTN_Z - 0.6, vm[0] - 2, BTN_Z + 0.6, 0.2);
+    const rocker2d = off(off(T(CS.union([slot2d(vp[0], BTN_Z, vp[1] + 0.6, KEY_W),
+      slot2d(vm[0], BTN_Z, vm[1] + 0.6, KEY_W), waist])), 1.5, "Round", SEG), -1.5, "Round", SEG);
+    const capParts = [], collarParts = [];
+    const key = (side, shape, cap, marks) => {
       const {outer: ox, inner, s} = sideOf(side);
-      body = D(body, relief(side, yc, len, 2.6, 4.6));
-      const slot = slot2d(yc, BTN_Z, len + 1.0, 3.5);
-      body = D(body, sideCut(slot, inner + s * 0.8, ox + s * 1));
-      body = D(body, hull([sideCut(slot, ox - s * 0.36, ox - s * 0.35),
-        sideCut(off(slot, 0.4, "Round", SEG), ox + s * 0.01, ox + s * 0.02)]));
-      const shaft = slot2d(yc, BTN_Z, len + 0.6, 3.1);
-      keyParts.push(sideCut(shaft, inner + s * 0.35, ox));
-      keyParts.push(hull([sideCut(shaft, ox - s * 0.01, ox),
-        sideCut(slot2d(yc, BTN_Z, len + 0.1, 2.6), ox + s * 0.44, ox + s * 0.45)]));
-      keyParts.push(sideCut(slot2d(yc, BTN_Z, len + 2.2, 4.2), inner + s * 0.35, inner + s * 0.8));
+      // wall: flange pocket on the inside, then a through-cut with the visible gap
+      body = D(body, sideCut(off(shape, 1.1, "Round", SEG), inner - s * 0.5, inner + s * 0.85));
+      body = D(body, sideCut(off(shape, GAP, "Round", SEG), inner + s * 0.8, ox + s * 1));
+      // key: flange + shaft + a top that stands PROUD with a rounded edge
+      const parts = [sideCut(off(shape, 0.6, "Round", SEG), inner + s * 0.35, inner + s * 0.8),
+        sideCut(shape, inner + s * 0.35, ox + s * (PROUD - EDGE_R))];
+      let prev = PROUD - EDGE_R;
+      for (let j = 1; j <= 4; j++) {
+        const th = j / 4 * Math.PI / 2, top = PROUD - EDGE_R + EDGE_R * Math.sin(th);
+        parts.push(sideCut(off(shape, -EDGE_R * (1 - Math.cos(th)), "Round", SEG), ox + s * (prev - 0.001), ox + s * top));
+        prev = top;
+      }
+      let k = T(M.union(parts));
+      if (marks) k = D(k, sideCut(marks, ox + s * (PROUD - 0.15), ox + s * (PROUD + 0.2)));
+      if (cap) {
+        const c = I(k, sideCut(cap, ox + s * (PROUD - 0.35), ox + s * (PROUD + 0.1)));
+        k = D(k, c);
+        capParts.push(c);
+      }
+      collarParts.push(k);
+    };
+    const bar = (yc, w, h) => rrect(yc - w / 2, BTN_Z - h / 2, yc + w / 2, BTN_Z + h / 2, 0.1);
+    const marks = T(CS.union([bar(vp[0], 1.8, 0.28), bar(vp[0], 0.28, 1.8), bar(vm[0], 1.8, 0.28)]));
+    key("L", rocker2d, null, marks);
+    for (const [side, [yc, len]] of [["L", LEFT_BTNS[0]], ["R", SIDE_BTN]]) {
+      const shape = slot2d(yc, BTN_Z, len + 0.6, KEY_W);
+      key(side, shape, off(shape, -0.55, "Round", SEG), null);
     }
-    keys = T(M.union(keyParts));
+    keys = T(M.union(capParts));
+    buttons = T(M.union(collarParts));
   }
 
   // Camera Control: open, chamfered
@@ -348,5 +360,5 @@ function buildBase(opt) {
   for (const [sx0, sx1] of SPK_SLOTS)
     body = D(body, bottomCut(slot2d((sx0 + sx1) / 2, BTN_Z, sx1 - sx0, 2.6), PL - 1, y1 + 1));
 
-  return {body, keys, phone, prof, outer2d, zBack, zTop, x0, x1};
+  return {body, keys, buttons, phone, prof, outer2d, zBack, zTop, x0, x1};
 }
